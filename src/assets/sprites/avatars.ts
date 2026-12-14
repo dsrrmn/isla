@@ -1,0 +1,201 @@
+import type { Matrix, TintMap } from '../spriteBaker.ts'
+
+// Tintable keys: B = hair, C = shirt. The head stays on rows 1-8 so hats align on every frame.
+const maleHead: Matrix = [
+  '................',
+  '.....KKKKKK.....',
+  '....KBBBBBBK....',
+  '...KBBBBBBBBK...',
+  '...KBBSSSSBBK...',
+  '...KBSSSSSSBK...',
+  '...KSKSSSSKSK...',
+  '...KSDSSSSDSK...',
+  '....KSSSSSSK....',
+]
+
+export const avatarsMale = {
+  avatar_idle_0: [
+    ...maleHead,
+    '....KKCCCCKK....',
+    '...KSKCCCCKSK...',
+    '...KSKCCCCKSK...',
+    '....KKOOOOKK....',
+    '.....KOKKOK.....',
+    '.....KEKKEK.....',
+    '.....KKK.KKK....',
+  ],
+  avatar_idle_1: [
+    ...maleHead,
+    '....KKCCCCKK....',
+    '....KCCCCCCK....',
+    '...KSKCCCCKSK...',
+    '...KSKOOOOKSK...',
+    '.....KOKKOK.....',
+    '.....KEKKEK.....',
+    '.....KKK.KKK....',
+  ],
+  avatar_walk_0: [
+    ...maleHead,
+    '....KKCCCCKK....',
+    '..KSKKCCCCKK....',
+    '..KKKKCCCCKSK...',
+    '....KKOOOOKSK...',
+    '....KOOKKOOK....',
+    '...KEEK..KOK....',
+    '...KKKK..KEEK...',
+  ],
+  avatar_walk_1: [
+    ...maleHead,
+    '....KKCCCCKK....',
+    '....KKCCCCKKSK..',
+    '...KSKCCCCKKKK..',
+    '...KSKOOOOKK....',
+    '....KOOKKOOK....',
+    '....KOK..KEEK...',
+    '...KEEK..KKKK...',
+  ],
+  avatar_swing: [
+    '............KKK.',
+    '.....KKKKKKKRRAK',
+    '....KBBBBBBKRAAK',
+    '...KBBBBBBBBKDK.',
+    '...KBBSSSSBBKDK.',
+    '...KBSSSSSSBKDK.',
+    '...KSKSSSSKSKK..',
+    '...KSDSSSSDSDK..',
+    '....KSSSSSSKDK..',
+    '....KKCCCCKSSK..',
+    '...KSKCCCCCSK...',
+    '...KSKCCCCKK....',
+    '....KKOOOOKK....',
+    '....KOOKKOOK....',
+    '...KEEK..KEEK...',
+    '...KKKK..KKKK...',
+  ],
+} satisfies Record<string, Matrix>
+
+// Female body: long hair past the shoulders and a skirt. Same frame names as the male set.
+const femaleHead: Matrix = [
+  '................',
+  '.....KKKKKK.....',
+  '....KBBBBBBK....',
+  '...KBBBBBBBBK...',
+  '..KBBBSSSSBBBK..',
+  '..KBBSSSSSSBBK..',
+  '..KBSKSSSSKSBK..',
+  '..KBSDSSSSDSBK..',
+  '..KBBSSSSSSBBK..',
+]
+
+export const avatarsFemale = {
+  avatar_idle_0: [
+    ...femaleHead,
+    '..KBBKCCCCKBBK..',
+    '..KKSKCCCCKSKK..',
+    '...KSKCCCCKSK...',
+    '....KOOOOOOK....',
+    '.....KSKKSK.....',
+    '.....KEKKEK.....',
+    '.....KKK.KKK....',
+  ],
+  avatar_idle_1: [
+    ...femaleHead,
+    '..KBBKCCCCKBBK..',
+    '..KKKCCCCCCKKK..',
+    '...KSKCCCCKSK...',
+    '...KSOOOOOOSK...',
+    '.....KSKKSK.....',
+    '.....KEKKEK.....',
+    '.....KKK.KKK....',
+  ],
+  avatar_walk_0: [
+    ...femaleHead,
+    '..KBBKCCCCKBBK..',
+    '..KSKKCCCCKKK...',
+    '..KKKKCCCCKSK...',
+    '....KOOOOOOSK...',
+    '....KSKKKKSK....',
+    '...KEEK..KSK....',
+    '...KKKK..KEEK...',
+  ],
+  avatar_walk_1: [
+    ...femaleHead,
+    '..KBBKCCCCKBBK..',
+    '...KKKCCCCKKSK..',
+    '...KSKCCCCKKKK..',
+    '...KSOOOOOOK....',
+    '....KSKKKKSK....',
+    '....KSK..KEEK...',
+    '...KEEK..KKKK...',
+  ],
+  avatar_swing: [
+    '............KKK.',
+    '.....KKKKKKKRRAK',
+    '....KBBBBBBKRAAK',
+    '...KBBBBBBBBKDK.',
+    '..KBBBSSSSBBKDK.',
+    '..KBBSSSSSSBKDK.',
+    '..KBSKSSSSKSKK..',
+    '..KBSDSSSSDSDK..',
+    '..KBBSSSSSSKDK..',
+    '..KBBKCCCCKSSK..',
+    '..KKSKCCCCCSK...',
+    '...KSKCCCCKK....',
+    '....KOOOOOOK....',
+    '....KSK..KSK....',
+    '...KEEK..KEEK...',
+    '...KKKK..KKKK...',
+  ],
+} satisfies Record<keyof typeof avatarsMale, Matrix>
+
+export const avatarBodies = { male: avatarsMale, female: avatarsFemale }
+
+export type AvatarBody = keyof typeof avatarBodies
+
+export const hats = {
+  sun_hat: [
+    '.....KKKKKK.....',
+    '....KYYYYYYK....',
+    '....KCCCCCCK....',
+    '.KKKKYYYYYYKKKK.',
+    'KYYYYYYYYYYYYYYK',
+    '.KKKKKKKKKKKKKK.',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+  ],
+  beanie: [
+    '.....KKWWKK.....',
+    '....KUUUUUUK....',
+    '...KUTUUUUUUK...',
+    '...KUUUUUUUUK...',
+    '...KOWOWOWOWK...',
+    '...KKKKKKKKKK...',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+  ],
+} satisfies Record<string, Matrix>
+
+export const avatarTints = {
+  coral: {},
+  lagoon: { C: 'U', B: 'E' },
+  palm: { C: 'G', B: 'Y' },
+  hibiscus: { C: 'P', B: 'V' },
+} satisfies Record<string, TintMap>
+
+export type AvatarTint = keyof typeof avatarTints

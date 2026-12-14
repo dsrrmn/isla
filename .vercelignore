@@ -1,0 +1,10 @@
+# `npx vercel` leaves these out: the build does not need them. Set the two VITE_ values in
+# the Vercel dashboard, so .env never leaves this machine.
+.env
+.env.*
+.claude
+node_modules
+dist
+scripts
+supabase
+*.md

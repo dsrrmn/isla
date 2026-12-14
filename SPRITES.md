@@ -1,0 +1,79 @@
+# SPRITES.md — Procedural Pixel Art & Web Audio Specification
+
+## 1. Rendering Rules
+- Base tile size: **16x16 logical pixels** (landmarks and large props use **32x32** / 2x2 tile footprints).
+- Display scaling: Integer zoom (`3x` = 48px tiles on mobile, `3x` or `4x` = 64px tiles on desktop) with `ctx.imageSmoothingEnabled = false` and CSS `image-rendering: pixelated`.
+- Perspective: Top-down square grid with a 3/4 front-facing tilt on trees, rocks, critters, avatars, and landmarks so sprites overlap slightly upward for diorama depth.
+- All UI icons (`16x16`) are baked from the exact same sprite baker into cached data URLs for React `<img className="pixelated" />` tags—never use Unicode emojis.
+
+## 2. Locked 20-Color Tropical Palette (`src/assets/palette.ts`)
+Every sprite matrix uses single-character keys mapped strictly to these 20 colors:
+
+| Key | Hex | Usage |
+| :--- | :--- | :--- |
+| `.` | transparent | Background transparency |
+| `K` | `#1A1C2C` | Deep ink outline / shadows |
+| `W` | `#F4F4F4` | Pure white highlights / seafoam / clouds |
+| `M` | `#D7E8F0` | Soft mist / pale cloud shade |
+| `S` | `#F4D29C` | Sunlit warm sand / parchment |
+| `D` | `#C28D5E` | Dark sand / light plank wood |
+| `B` | `#7A442A` | Tree bark / dark timber / signboard frame |
+| `E` | `#472D23` | Deep wood shadow / soil |
+| `L` | `#A8E05F` | Sunlit leaf / grass highlight |
+| `G` | `#63AB3F` | Mid grass / palm fronds |
+| `F` | `#3B7D4F` | Deep foliage shadow / bamboo shade |
+| `T` | `#73EFE8` | Shallow water sparkle / crystal highlight |
+| `U` | `#4FA4B8` | Lagoon teal water |
+| `O` | `#2E6F95` | Deep ocean blue |
+| `R` | `#8B93AF` | Stone / iron mid-tone |
+| `A` | `#5A607A` | Stone shadow / obsidian mid |
+| `V` | `#333941` | Volcanic basalt / dark iron |
+| `C` | `#E86A73` | Coral / crab red / pixel heart / roof tile |
+| `Y` | `#FFD541` | Gold coin / lantern glow / starlight / koi |
+| `P` | `#B55088` | Hibiscus / pearl tint / meteorite amethyst |
+
+## 3. Sprite Baker Specification (`src/assets/spriteBaker.ts`)
+- Accepts `Record<string, string[]>` where each entry is 16 or 32 rows of 16 or 32 characters (32x16 is used by wide furniture).
+- Compiles each matrix once at boot into:
+  1. `HTMLCanvasElement` (for 60fps `ctx.drawImage` rendering)
+  2. `string` PNG Data URL (for crisp pixel icons inside React HUD menus)
+- Supports a `tintMap` option for avatar hair/outfit swaps and white hit-flash silhouette variants (`bakeFlashVariant`).
+
+## 4. Required Sprite Manifest (2 Frames Minimum for Animated Tiles/Entities)
+- **Terrain (16x16):** `water_deep_0/1`, `water_shallow_0/1`, `sand_0/1`, `grass_0/1`, `volcanic_ground`, `fog_wisp` (32x16, scattered unevenly over both mist sheets), `wood_path`.
+- **Resource Nodes (16x16):** `palm_tree_0/1`, `stump`, `rock_boulder`, `rubble`, `tide_pool_0/1`, `bamboo_clump_0/1`, `berry_bush`, `clay_bank`, `coral_reef_0/1`, `iron_cave`, `obsidian_vein`, `starlight_crater_0/1`.
+- **Helpers (16x16, idle + walk frames):** `timber_spirit_0/1`, `crab_miner_0/1`, `fisher_cat_0/1`, `capybara_0/1`, `pearl_otter_0/1`, `starlight_moth_0/1`.
+- **Props & Landmarks:** `signboard` (16x16), `harvest_chest_closed`, `harvest_chest_ready` (16x16), `lantern_off`, `lantern_lit` (16x16), `lighthouse_1..5` (32x32), `greenhouse_1..5` (32x32), `cafe_1..5` (32x32), `observatory_1..5` (32x32), `junk_boat_0/1` (32x32), `golden_koi_0/1` (16x16), `meteor_geode_0/1` (16x16).
+- **Avatars (16x16):** `avatar_idle_0/1`, `avatar_walk_0/1`, `avatar_swing`, plus swappable hat/hair overlay sprites (`sun_hat`, `beanie`, `flower_crown`, `captain_cap`).
+- **UI & Emote Icons (16x16 — Zero Emojis):**
+  - Resources: `icon_wood`, `icon_stone`, `icon_fish`, `icon_bamboo`, `icon_berry`, `icon_coconut`, `icon_iron`, `icon_shell`, `icon_obsidian`, `icon_starlight`, `icon_coin`, `icon_heart_gem`.
+  - Nav & Tools: `icon_island`, `icon_helper`, `icon_craft`, `icon_book`, `icon_decor`, `icon_axe`, `icon_pickaxe`, `icon_rod`, `icon_basket`, `icon_sound_on`, `icon_sound_off`.
+  - Pixel Emote Speech Bubbles: `emote_heart`, `emote_wave`, `emote_alert`, `emote_fish`.
+
+- **Stations (16x16):** `sawmill`, `kiln`, `workbench` (`src/assets/sprites/structures.ts`). Smoke puffs and the ready bubble (`emote_alert`) are drawn by the renderer.
+- **Decor (16x16):** `wood_path`, `stone_path`, `woven_rug` (flat, walkable), `wooden_fence`, `flower_bed`, `wood_bench`, `campfire_0/1`.
+- **HUD (16x16):** `icon_settings` (dock), `icon_recenter` (map button), `icon_help` (How to play, in the panel header).
+
+- **Island Cabin:** `island_cabin` (32x32) and the badge icon `icon_cabin` (16x16), in `src/assets/sprites/indoorDecor.ts`. Chimney smoke is drawn by the renderer.
+- **Indoor catalog** (same file, the `indoor` sheet): 32x32 `double_bed`, `woven_carpet`, `wall_window_curtain`; 32x16 `cozy_couch`, `wooden_table`, `kitchen_sink_counter`, `fireplace_0/1`; 16x16 `dining_chair`, `bookshelf`, `nightstand`, `potted_monstera`, `wall_painting`, `kitchen_stove`, `retro_fridge`, `coffee_maker`, `standing_lamp`, `retro_radio`.
+- **Room shell:** floors, walls, windows and the doormat are drawn by code in `src/game/engine/drawCabin.ts`.
+
+- **Fog of war:** terrain, nodes and points of interest are drawn first, then two drifting layers of mist in world space: a mist sheet (4 px/s sideways) at 0.58, 0.78 or 0.92 alpha for tiles 1, 2 or 3+ from open land, and sparser wisps (diagonal) at 0.22. Open tiles beside fog get a 6px stepped bleed (0.28, 0.14, 0.06), pre-baked for all neighbour combinations by `bakeFogEdges()`.
+
+## 5. Day / Golden Hour / Night Lighting Overlay
+Synced to local device clock (with a manual debug toggle in Settings):
+- **Day (06:00-16:59):** Clear full brightness.
+- **Golden Hour (17:00-18:59):** Warm amber multiply tint (`rgba(255, 160, 80, 0.16)`).
+- **Night (19:00-05:59):** Deep twilight indigo overlay (`rgba(20, 26, 58, 0.42)`) with radial golden additive light pools carved around `lantern_lit`, `lighthouse`, `campfire`, `starlight_moth`, and floating pixel fireflies.
+
+## 6. Procedural Web Audio SFX (`src/audio/sfx.ts`)
+- Muted until first user tap (respects mobile autoplay policy) with an explicit pixel audio toggle in the top bar.
+- Synthesized sounds:
+  - `sfxChop`: Short pitched triangle-to-noise thud.
+  - `sfxMine`: High metallic square ping with fast decay.
+  - `sfxSplash`: Filtered white-noise sweep.
+  - `sfxCrit`: Ascending 3-note major arpeggio chime (`C5 -> E5 -> G5`).
+  - `sfxUnlockFog`: Soft airy low-pass noise swell + warm fifth chord.
+  - `sfxCoin`: Crisp two-tone retro ding (`B5 -> E6`).
+  - `sfxCoopSpawn`: Distinct bell fanfare alerting both players.
+  - `toggleRadio`: a slow random walk over a C pentatonic scale; silent while muted or hidden, off on leaving the cabin.

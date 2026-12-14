@@ -1,0 +1,87 @@
+@import 'tailwindcss';
+
+/* UI colors are a subset of the locked palette in assets/palette.ts */
+@theme {
+  --font-title: 'Press Start 2P', monospace;
+  --font-hud: 'Silkscreen', monospace;
+  --color-ink: #1a1c2c;
+  --color-foam: #f4f4f4;
+  --color-mist: #d7e8f0;
+  --color-sand: #f4d29c;
+  --color-plank: #c28d5e;
+  --color-bark: #7a442a;
+  --color-slate: #5a607a;
+  --color-lagoon: #4fa4b8;
+  --color-ocean: #2e6f95;
+  --color-gold: #ffd541;
+}
+
+@utility pixelated {
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body {
+  background: var(--color-ink);
+  color: var(--color-foam);
+  font-family: var(--font-hud);
+  -webkit-tap-highlight-color: transparent;
+}
+
+canvas {
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+}
+
+button {
+  touch-action: manipulation;
+  font-family: inherit;
+}
+
+/* Desktop and other wide landscape screens */
+@custom-variant desk (@media (min-width: 700px) and (orientation: landscape));
+
+/* 9-slice pixel frames; the data URLs are baked at boot (main.tsx) */
+@utility frame {
+  border: 8px solid transparent;
+  border-image: var(--frame) 4 fill / 8px stretch;
+  image-rendering: pixelated;
+  background: none;
+}
+@utility frame-panel {
+  --frame: var(--frame_panel);
+}
+@utility frame-button {
+  --frame: var(--frame_button);
+}
+@utility frame-active {
+  --frame: var(--frame_active);
+}
+@utility frame-slot {
+  --frame: var(--frame_slot);
+}
+
+.game {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 57dvh minmax(0, 1fr) auto;
+  grid-template-areas: 'top' 'stage' 'panel' 'dock';
+}
+
+@media (min-width: 700px) and (orientation: landscape) {
+  .game {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-areas: 'top top' 'stage dock' 'stage panel';
+  }
+}
