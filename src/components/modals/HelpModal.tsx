@@ -73,7 +73,7 @@ const SECTIONS: [string, string[]][] = [
     'Playing together',
     [
       'While you are both here, everything runs twice as fast.',
-      'Meteoric geodes may fall: both tap one within 10 seconds to crack it for Heart Gems.',
+      'A meteoric geode may fall. It waits until you have both tapped it, then pays out Heart Gems.',
       'Tap your islander for emotes, hold a tile to ping it, and leave notes on the signboard.',
     ],
   ],

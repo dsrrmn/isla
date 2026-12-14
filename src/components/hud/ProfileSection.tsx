@@ -83,7 +83,7 @@ export function ProfileSection() {
             onClick={async () => {
               setGeodeStatus('')
               if (await dispatch({ type: 'geodeStart', dev: true })) return
-              setGeodeStatus('No geode: both players must be here, and allow_dev_events must be true.')
+              setGeodeStatus('No geode: both players must be here, none may be waiting, and allow_dev_events must be true.')
             }}
           >
             Drop test geode

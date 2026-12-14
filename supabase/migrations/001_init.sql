@@ -871,7 +871,8 @@ declare
   v_y int;
 begin
   if not isla_together(v_island.id)
-     or coalesce((v_island.coop_event->>'expiresAt')::bigint, 0) > isla_ms(now())
+     -- one at a time: a geode waits until both have cracked it
+     or coalesce(not (v_island.coop_event->>'claimed')::boolean, false)
      -- greatest() skips nulls; a missing together_since means "not long enough"
      or (not v_skip_wait and now() - coalesce(
            greatest(v_island.together_since, v_island.last_event_at), now()) < interval '4 minutes')
@@ -892,7 +893,7 @@ begin
   update islands set
     coop_event = jsonb_build_object(
       'id', gen_random_uuid(), 'x', v_x, 'y', v_y,
-      'expiresAt', isla_ms(now() + interval '10 seconds'), 'taps', '[]'::jsonb, 'claimed', false),
+      'taps', '[]'::jsonb, 'claimed', false),
     last_event_at = now(),
     updated_at = now()
   where id = v_island.id;
@@ -908,9 +909,7 @@ declare
   v_taps jsonb;
   v_done boolean;
 begin
-  -- two seconds of grace for the network
-  if e is null or e->>'id' is distinct from p_event_id::text or (e->>'claimed')::boolean
-     or isla_ms(now()) > (e->>'expiresAt')::bigint + 2000 then
+  if e is null or e->>'id' is distinct from p_event_id::text or (e->>'claimed')::boolean then
     raise exception 'NOT_ALLOWED';
   end if;
   v_taps := e->'taps';
@@ -921,6 +920,8 @@ begin
   update islands set
     coop_event = e || jsonb_build_object('taps', v_taps, 'claimed', v_done),
     resources = case when v_done then isla_add(resources, isla_config()->'geodeReward', 1) else resources end,
+    -- the four minutes to the next one start when this one is cracked
+    last_event_at = case when v_done then now() else last_event_at end,
     updated_at = now()
   where id = v_island.id;
   return isla_state(v_island.id);

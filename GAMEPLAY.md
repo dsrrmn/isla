@@ -227,7 +227,7 @@ Triggered automatically when both accounts are present, via Supabase Realtime Pr
 ### Synchronized Co-op Events (Spawns every ~4 mins in Together Mode)
 Awards **Heart Gems** (the co-op-only currency for rare avatar hats, helper skins, and exclusive furniture).
 1. **Giant Golden Koi (East Coast / Pier):** 15-second two-player minigame. Player A holds a button to keep tension inside a drifting green bar; Player B taps rhythmically on beat to fill the reel meter. Drops rare fish scales + `2-5 Heart Gems`.
-2. **Meteoric Geode (Random Open Tile):** Lands with a screen-shake particle effect. Both players must tap the geode within `10 seconds` to crack it open. Currently pays 30 Stone and `3 Heart Gems`; high-tier ore comes with later resources.
+2. **Meteoric Geode (Random Open Tile):** Lands with a screen-shake particle effect. It stays until both players have tapped it, not necessarily at the same time, and only one exists at once. The next can fall 4 minutes after it is cracked. Currently pays 30 Stone and `3 Heart Gems`; high-tier ore comes with later resources.
 3. **Traveling Junk Boat (South Coast):** Docks for `5 minutes` with 3 rotating rare blueprints/hats. Both players tap "Deal" to pool Shell Coins and claim the item.
 
 ---

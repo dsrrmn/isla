@@ -95,7 +95,7 @@ interface ServerState {
     animals?: Record<string, Animal>
     signboard_note: string
     signboard_author: string | null
-    coop_event: { id: string; x: number; y: number; expiresAt: number; claimed: boolean } | null
+    coop_event: { id: string; x: number; y: number; claimed: boolean } | null
     next_event_at: number | null
   }
   helpers: { helper_type: string; tier: number; banked: number; last_collected_at: number }[]
@@ -183,7 +183,7 @@ function toSave(state: ServerState): SaveData {
       stats: p.stats,
     })),
     together: state.together,
-    event: event && { ...event, expiresAt: local(event.expiresAt) },
+    event,
     nextEventAt: island.next_event_at === null ? null : local(island.next_event_at),
     signAuthor: island.signboard_author,
   }

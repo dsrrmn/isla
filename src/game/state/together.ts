@@ -152,7 +152,7 @@ export async function startTogether(): Promise<void> {
     const state = getIslaState().shared!
     if (me !== playerIds[0] || !live.partnerId || !state.together || !visible()) return
     if (!state.nextEventAt || now < state.nextEventAt || now - asked < 30_000) return
-    if (state.event && now < state.event.expiresAt) return
+    if (state.event && !state.event.claimed) return
     asked = now
     void dispatch({ type: 'geodeStart', dev: false })
   }, 3000)

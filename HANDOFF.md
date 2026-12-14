@@ -176,7 +176,8 @@ or fully covered window counts as away. To test the geode, run
 - **Gather cap:** a per-player token bucket sized to the best tool. It limits speed, but it cannot
   prove a node was really harvested.
 - **Geode:** the server picks the tile, four minutes apart, and pays 30 stone and 3 Heart Gems
-  once both players have reached it within 10s (2s network grace).
+  once both players have reached it. It never expires, only one exists at a time, and the next is due
+  four minutes after it is cracked.
 - Upgrades carry the level you saw, so two players pressing at once pay once.
 - Finite nodes (4e) are shared: felled, mined, planted and fished-out tiles are stored on the island.
   The other nodes and half-done harvests are per player: your partner's swing only shakes them.

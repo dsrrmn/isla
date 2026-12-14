@@ -109,8 +109,6 @@ export interface Player {
 
 export interface CoopEvent extends Point {
   id: string
-  /** client-clock time the geode vanishes */
-  expiresAt: number
   claimed: boolean
 }
 

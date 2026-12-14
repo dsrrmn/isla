@@ -1305,10 +1305,10 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
 
   // ---- co-op ---------------------------------------------------------------
 
-  /** The geode while it can still be cracked. */
+  /** The geode still waiting to be cracked. */
   function liveGeode() {
     const event = save.shared?.event
-    return event && !event.claimed && Date.now() < event.expiresAt ? event : null
+    return event && !event.claimed ? event : null
   }
 
   /** Announces a new geode and pays out the fanfare once both players have cracked it. */
