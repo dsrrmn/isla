@@ -142,7 +142,8 @@ or fully covered window counts as away. To test the geode, run
 - **Stations:** two queue slots each, 30s per batch. Movable, never removable. The signboard and
   Harvest Chest are station rows too; helpers read the chest's tile on every trip.
 - **Finite nodes:** state is `depleted` (tile keys) and `planted`. Palms, pines, bamboo, rocks and
-  iron caves clear to open land; tide pools and reefs stay as quiet water. They are shared by both
+  iron caves clear to open land; reefs stay as quiet water. There are no tide pools on land (the
+  `tide_pool` kind remains for the repaired pier). They are shared by both
   players. Berry bushes, clay, obsidian, crystal and craters still respawn, per player.
 - **shortcut:** only a node's end is saved. A half-harvested tree or half-fished pool is full again
   after a reload. Save per-hit damage if that gets abused.

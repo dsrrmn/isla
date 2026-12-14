@@ -33,7 +33,7 @@ test('the enlarged cove holds the starting layout', () => {
   assert.equal(cove.length, 64)
   assert.ok(cove.every((t) => t.x >= 28 && t.x <= 35 && t.y >= 28 && t.y <= 35))
   const count = (kind: string) => cove.filter((t) => t.node === kind).length
-  assert.deepEqual([count('palm'), count('rock'), count('tide_pool')], [3, 3, 2])
+  assert.deepEqual([count('palm'), count('rock'), count('tide_pool')], [3, 3, 0])
   assert.equal(defaultSave().placedStructures.length, 5)
 })
 

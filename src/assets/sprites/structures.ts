@@ -21,6 +21,32 @@ const wooden_fence_back = art(16, ({ rect }) => {
     rect(0, y + 1, 16, 1, 'B')
   }
 })
+// a fence that meets others: a centre post with rails towards each neighbour (north 1, east 2, south 4, west 8)
+const linkedFence = (links: number) =>
+  art(16, ({ rect }) => {
+    const upright = (y: number, h: number) => {
+      rect(7, y, 1, h, 'D')
+      rect(8, y, 1, h, 'B')
+    }
+    if (links & 1) upright(0, 6)
+    for (const y of [6, 10]) {
+      for (const [bit, x] of [[2, 9], [8, 0]]) {
+        if (!(links & bit)) continue
+        rect(x, y, 7, 2, 'D')
+        rect(x, y + 1, 7, 1, 'B')
+      }
+    }
+    rect(6, 3, 4, 10, 'B')
+    rect(6, 3, 2, 10, 'D')
+    rect(6, 3, 4, 1, 'S')
+    if (links & 4) upright(13, 3)
+  })
+
+type Links = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15
+const linkedFences = Object.fromEntries(
+  Array.from({ length: 15 }, (_, i) => [`wooden_fence_${i + 1}`, linkedFence(i + 1)]),
+) as Record<`wooden_fence_${Links}`, string[]>
+
 const wood_bench_side = art(16, ({ rect }) => {
   rect(11, 2, 3, 11, 'B')
   rect(11, 2, 1, 11, 'D')
@@ -39,6 +65,7 @@ const wood_bench_back = art(16, ({ rect }) => {
 })
 
 export const structures = {
+  ...linkedFences,
   wooden_fence_side,
   wooden_fence_back,
   wood_bench_side,

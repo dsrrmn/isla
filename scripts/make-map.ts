@@ -144,7 +144,8 @@ for (let y = 0; y < SIZE; y++) {
   for (let x = 0; x < SIZE; x++) {
     const key = terrainAt(x, y)
     t += key === 's' && inland(x, y) ? 'g' : key
-    o += objectAt(x, y, key)
+    // no tide pools on land: fish come from the sea. Dropped after picking, so no other node moves.
+    o += objectAt(x, y, key).replace('T', '.')
   }
   terrain.push(t)
   objects.push(o)

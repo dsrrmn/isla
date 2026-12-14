@@ -353,7 +353,7 @@ export function nodeOn(save: SaveData, x: number, y: number): NodeKind | undefin
 const pierSpot = (save: SaveData, x: number, y: number): boolean =>
   POIS.some((p) => p.spot?.x === x && p.spot.y === y && save.repairedPois.includes(p.id))
 
-const fishSpot = (save: SaveData, x: number, y: number): boolean =>
+export const fishSpot = (save: SaveData, x: number, y: number): boolean =>
   pierSpot(save, x, y) || FISH_NODES.includes(tileAt(x, y)?.node!)
 
 export const canPlant = (save: SaveData, x: number, y: number): boolean =>

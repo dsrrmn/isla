@@ -5,7 +5,7 @@ const SECTIONS: [string, string[]][] = [
   [
     'First steps',
     [
-      'Tap a palm, boulder or tide pool once and your islander keeps harvesting it.',
+      'Tap a palm, boulder or reef once and your islander keeps harvesting it.',
       'When a ring appears, tap as it meets the gold circle for 3x loot.',
       'Tap anywhere else to stop.',
       'Felled trees and mined boulders are gone for good, so explore new plots.',

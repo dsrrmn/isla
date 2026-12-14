@@ -32,9 +32,9 @@ import {
   addResources,
   canAfford,
   canPlace,
+  fishSpot,
   isUnlocked,
   itemAt,
-  nodeOn,
   onCabin,
   plantedAt,
   siteTiles,
@@ -327,6 +327,13 @@ export function applyFarming(save: SaveData, action: FarmingAction, now: number)
   }
 }
 
+/** Which sides of a fence meet another fence or a gate: north 1, east 2, south 4, west 8. */
+export const fenceLinks = (fences: Set<string>, x: number, y: number): number =>
+  [[0, -1], [1, 0], [0, 1], [-1, 0]].reduce(
+    (mask, [dx, dy], i) => (fences.has(tileKey(x + dx, y + dy)) ? mask | (1 << i) : mask),
+    0,
+  )
+
 export type Held =
   | 'hoe'
   | 'wateringCan'
@@ -367,8 +374,9 @@ export function farmAction(save: SaveData, held: Held, x: number, y: number, now
   }
   if (held === 'wateringCan') {
     if (field) return act('water')
-    const well = itemAt(save, x, y)?.id === 'stone_well'
-    return well || isWater(x, y) || nodeOn(save, x, y) === 'tide_pool' ? { type: 'refill' } : null
+    // an emptied reef you hold Fish Fry for gets restocked, not used as a tap
+    if (fishSpot(save, x, y) && save.depleted.includes(tileKey(x, y)) && save.inventory.fishFry > 0) return null
+    return itemAt(save, x, y)?.id === 'stone_well' || isWater(x, y) ? { type: 'refill' } : null
   }
   if (hasGrass(save, x, y)) return act('cutGrass')
   if (held === 'hoe') return field ? (crop ? null : act('untill')) : canTill(save, x, y) ? act('till') : null

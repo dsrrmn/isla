@@ -22,7 +22,7 @@ import {
   type ItemId,
 } from '../config/economy.ts'
 import { ANIMALS } from '../config/farming.ts'
-import { cropStage, hasGrass, isBaby, nearWater, produce, type Farmland } from '../state/farm.ts'
+import { cropStage, fenceLinks, hasGrass, isBaby, nearWater, produce, type Farmland } from '../state/farm.ts'
 import { getHeld, heldNow } from '../state/held.ts'
 import type { AnimalActor } from './animalAI.ts'
 import {
@@ -218,6 +218,8 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
   /** standing wild grass and always-wet fields, worked out when the save changes */
   let tufts: Point[] = []
   let watered = new Set<Farmland>()
+  /** tiles a fence rail can reach to */
+  let fences = new Set<string>()
   let helpers: HelperActor[] = []
   let buyable = new Set<string>()
   let placement: Placement | null = null
@@ -679,6 +681,9 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
     const x = item.x * TILE
     const y = item.y * TILE
     if (item.id === 'harvest_chest') return drawChest(x, y, item.rot)
+    // joined fences follow their neighbours; a lone one keeps the way it was turned
+    const links = item.id === 'wooden_fence' ? fenceLinks(fences, item.x, item.y) : 0
+    if (links) return void sprite(atlas.structures[`wooden_fence_${links}` as 'wooden_fence_1'].canvas, x, y)
     turnedSprite(atlas.structures, item.id, itemArt(item.id, frame), item.rot, x, y)
   }
 
@@ -979,10 +984,13 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
 
   function drawGate(gate: Placed): void {
     const swing = world.herd.gateSwing(gate.x, gate.y)
-    const side = (gate.rot ?? 0) % 2 ? '_side' : ''
+    // a gate turns to sit in its fence line: rails above or below, and none beside
+    const links = fenceLinks(fences, gate.x, gate.y)
+    const rot = links & 10 ? 0 : links & 5 ? 1 : (gate.rot ?? 0)
+    const side = rot % 2 ? '_side' : ''
     const state = swing > 0.66 ? '_open' : swing > 0.2 ? '_half' : ''
     const image = atlas.structures[`fence_gate${side}${state}` as 'fence_gate']
-    turnedSprite({}, 'fence_gate', image, gate.rot, gate.x * TILE, gate.y * TILE)
+    turnedSprite({}, 'fence_gate', image, rot, gate.x * TILE, gate.y * TILE)
   }
 
   function drawAnimal(a: AnimalActor, ambientFrame: number, actionFrame: number, now: number): void {
@@ -1513,6 +1521,9 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
     placeable = null
     tufts = tiles.filter((t) => hasGrass(save, t.x, t.y))
     watered = new Set(save.farmlandTiles.filter((f) => nearWater(save, f.x, f.y)))
+    fences = new Set(
+      save.placedDecor.filter((p) => p.id === 'wooden_fence' || p.id === 'fence_gate').map((p) => `${p.x},${p.y}`),
+    )
     if (isRadioOn() && !save.cabinDecor.some((d) => d.id === 'retro_radio')) stopRadio()
     const plots = new Set(save.plots)
     buyable = new Set(PLOT_IDS.filter((id) => canUnlockPlot(plots, id)))

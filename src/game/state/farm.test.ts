@@ -4,7 +4,7 @@ import { FARM_CROPS, GROW_UP_MS, grassDrop, isGrassTile, PRODUCE_MAX, PRODUCE_MS
 import { nodeHp, PLOT_COSTS } from '../config/economy.ts'
 import { PLOT_IDS, plotRing, poiAt, STARTER_PLOTS, tiles } from '../config/mapLayout.ts'
 import { TILE, World, type WorldEvent } from '../engine/world.ts'
-import { animalsOf, cropAt, cropStage, farmAction, hasGrass, nearWater, produce, type Held } from './farm.ts'
+import { animalsOf, cropAt, cropStage, farmAction, fenceLinks, hasGrass, nearWater, produce, type Held } from './farm.ts'
 import { applyAction, canPlace, defaultSave, emptyInventory, parseSave, type Action, type SaveData } from './rules.ts'
 
 const T0 = 1_000_000_000
@@ -197,4 +197,26 @@ test('wild animals start on open land', () => {
     const t = tiles.find((o) => o.x === a.x && o.y === a.y)!
     assert.ok(t && !t.terrain.startsWith('water') && !t.node && !poiAt(a.x, a.y), `${a.id} at ${a.x},${a.y}`)
   }
+})
+
+test('there are no tide pools on land, only reefs in the sea', () => {
+  assert.equal(tiles.filter((t) => t.node === 'tide_pool').length, 0)
+  assert.ok(tiles.some((t) => t.node === 'coral_reef'))
+  assert.ok(tiles.filter((t) => t.node === 'coral_reef').every((t) => t.terrain.startsWith('water')))
+})
+
+test('an emptied reef is restocked even with the watering can in hand', () => {
+  const reef = tiles.find((t) => t.node === 'coral_reef')!
+  const can = { ...rich(), depleted: [`${reef.x},${reef.y}`] }
+  const fry = { ...can, inventory: { ...can.inventory, fishFry: 1 } }
+  assert.equal(farmAction(fry, 'wateringCan', reef.x, reef.y, T0), null, 'left for the restock')
+  assert.deepEqual(farmAction(can, 'wateringCan', reef.x, reef.y, T0), { type: 'refill' })
+})
+
+test('fences reach towards every neighbouring fence or gate', () => {
+  const at = new Set(['5,4', '6,5', '5,6', '4,5'])
+  assert.equal(fenceLinks(at, 5, 5), 15)
+  assert.equal(fenceLinks(new Set(['5,4', '6,5']), 5, 5), 3, 'a corner')
+  assert.equal(fenceLinks(new Set(['4,5', '6,5']), 5, 5), 10, 'a straight run')
+  assert.equal(fenceLinks(new Set(['6,6']), 5, 5), 0, 'diagonals do not join')
 })

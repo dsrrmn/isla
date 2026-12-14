@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { CROPS, HELPERS, nodeHp, PLOT_COSTS } from '../config/economy.ts'
-import { STARTER_PLOTS, tiles } from '../config/mapLayout.ts'
+import { PLOT_IDS, STARTER_PLOTS, tiles } from '../config/mapLayout.ts'
 import { createHelper, stepHelper } from '../engine/helperAI.ts'
 import { TILE, World, type WorldEvent } from '../engine/world.ts'
 import {
@@ -58,15 +58,19 @@ test('a felled palm clears its tile, drops saplings and can be replanted and gro
 })
 
 test('a fish spot runs out, leaves one fry and is restocked with it', () => {
-  const pool = cove.find((t) => t.node === 'tide_pool')!
-  const at = { x: pool.x, y: pool.y }
-  const stock = nodeHp('tide_pool', pool.x, pool.y)
+  // reefs stand in the sea, so this one is reached from the land beside it
+  const land = (x: number, y: number) => tiles.find((t) => t.x === x && t.y === y && !t.terrain.startsWith('water') && !t.node)
+  const shore = (t: (typeof tiles)[number]) => land(t.x - 1, t.y) ?? land(t.x + 1, t.y) ?? land(t.x, t.y - 1) ?? land(t.x, t.y + 1)
+  const reef = tiles.find((t) => t.node === 'coral_reef' && shore(t))!
+  const at = { x: reef.x, y: reef.y }
+  const stock = nodeHp('coral_reef', reef.x, reef.y)
   assert.ok(stock >= 4 && stock <= 6)
-  const empty = act(defaultSave(), { type: 'breakNode', ...at })
+  const empty = act({ ...defaultSave(), plots: PLOT_IDS }, { type: 'breakNode', ...at })
   assert.equal(empty.inventory.fishFry, 1)
-  assert.equal(nodeOn(empty, at.x, at.y), 'tide_pool', 'the pool itself stays')
+  assert.equal(nodeOn(empty, at.x, at.y), 'coral_reef', 'the reef itself stays')
 
   const world = new World(() => 0.5)
+  Object.assign(world.avatar, { x: shore(reef)!.x, y: shore(reef)!.y })
   world.setProgress(empty)
   tap(world, at.x, at.y)
   assert.ok(run(world, 10).some((e) => e.type === 'arrive' && e.target === `restock:${at.x},${at.y}`))

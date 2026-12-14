@@ -12,7 +12,7 @@ Coordinates run from `(0,0)` top-left to `(63,63)` bottom-right. The world is di
 - **Layout:** open grass ringed by nodes, with a 6x6 middle left free for building. Sand only appears on the shore.
 - **Stations:** Sawmill `(29,30)`, Kiln `(29,32)`, Workbench `(34,30)`, Shared Wooden Signboard
   `(31,29)`, Harvest Chest `(32,29)`. All movable, never removable.
-- **Starter Nodes:** 3 Driftwood Palms, 3 Pebble Boulders, 2 Tide Pools.
+- **Starter Nodes:** 3 Driftwood Palms, 3 Pebble Boulders. No tide pools: fish come from the sea.
 
 ### Regions
 | Region | Direction | Found there |
@@ -160,11 +160,13 @@ Not on the island at the start. **Build > Landmarks > Island Cabin** costs 40 Pl
 | Palm, Pine | open land | 1-2 Saplings | plant a Sapling (palm, 10 min) |
 | Bamboo | open land | 1-2 Bamboo Shoots | plant a Shoot (bamboo, 5 min) |
 | Rock, Iron Cave | open land | none | never; Deep Quarry comes in Step F |
-| Tide Pool, Coral Reef, repaired Pier | quiet "fished out" water | 1 Fish Fry | tap it with a Fish Fry |
+| Coral Reef, repaired Pier | quiet "fished out" water | 1 Fish Fry | tap it with a Fish Fry |
 | Berry Bush, Clay, Obsidian, Crystal, Crater | stump or rubble | none | by itself in 8-15s |
 
 - Plant from **Build > Garden** on open grass or sand. Planted crops have three stages (planted,
   growing, mature), run on timestamps and never wilt.
+- There are no tide pools on land. Fish come from casting into the sea, reefs and the repaired pier.
+- **Fences** join neighbouring fences and gates into runs, corners and crossings; a gate turns to fit.
 - **Coastal casting:** tap open water beside land, or a fished-out spot. A quarter fish per swing,
   no limit.
 - **Rotation:** the Rotate button or `R` while placing, moving or with an item picked. Cabin 2x1
@@ -175,7 +177,7 @@ Not on the island at the start. **Build > Landmarks > Island Cabin** costs 40 Pl
 
 ## 4f. Farming
 - **Tools** (Workbench, bought once): Hoe (15 wood), Watering Can (4 planks, 10 waterings, refilled at
-  any water, tide pool or Stone Well).
+  any water or Stone Well).
 - **Hold Item** slot, bottom left: what you hold decides what a tap does.
 - **Wild Tall Grass** covers patches of grassland. Tap it to cut it, holding anything
   but the Watering Can or Compost. It gives Wheat Seeds (always, if you have none), sometimes a
