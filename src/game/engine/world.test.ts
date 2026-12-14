@@ -34,8 +34,7 @@ test('the enlarged cove holds the starting layout', () => {
   assert.ok(cove.every((t) => t.x >= 28 && t.x <= 35 && t.y >= 28 && t.y <= 35))
   const count = (kind: string) => cove.filter((t) => t.node === kind).length
   assert.deepEqual([count('palm'), count('rock'), count('tide_pool')], [3, 3, 2])
-  assert.deepEqual(cove.map((t) => t.prop).filter(Boolean).sort(), ['harvest_chest', 'signboard'])
-  assert.equal(defaultSave().placedStructures.length, 3)
+  assert.equal(defaultSave().placedStructures.length, 5)
 })
 
 test('one tap harvests a node until it is gone', () => {
@@ -109,14 +108,20 @@ test('tapping elsewhere drops the queued visit', () => {
   assert.equal(arrivals(run(world, 5)).length, 0)
 })
 
-test('a broken node stays down and respawns within 8-15s', () => {
+test('a felled palm stays down; other nodes respawn within 8-15s', () => {
   const world = fresh()
   world.press(...at(28, 28))
   until(world, () => world.nodeAt(28, 28)!.hp === 0)
-  run(world, 8)
+  const bush = world.nodes.find((n) => n.kind === 'berry_bush')!
+  bush.hp = 0
+  bush.respawnIn = 12
+  run(world, 11)
+  assert.equal(bush.hp, 0)
+  run(world, 2)
+  assert.equal(bush.hp, 5)
+  run(world, 30)
   assert.equal(world.nodeAt(28, 28)!.hp, 0)
-  run(world, 7)
-  assert.equal(world.nodeAt(28, 28)!.hp, 5)
+  assert.equal(world.canWalk(28, 28), true, 'the stump tile is open land')
 })
 
 test('with every plot open and the bridge up, all land and every node can be walked to from the start', () => {

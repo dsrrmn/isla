@@ -8,6 +8,7 @@ const SECTIONS: [string, string[]][] = [
       'Tap a palm, boulder or tide pool once and your islander keeps harvesting it.',
       'When a ring appears, tap as it meets the gold circle for 3x loot.',
       'Tap anywhere else to stop.',
+      'Felled trees and mined boulders are gone for good, so explore new plots.',
     ],
   ],
   [
@@ -33,9 +34,37 @@ const SECTIONS: [string, string[]][] = [
     ],
   ],
   [
+    'Replanting',
+    [
+      'Felled trees drop saplings or bamboo shoots. Plant them from Build > Garden; they grow on their own.',
+      'An emptied fishing spot leaves a Fish Fry. Tap the quiet pool to restock it.',
+      'Tap open water beside the shore to cast a line. It is slow, but never runs out.',
+    ],
+  ],
+  [
+    'Farming',
+    [
+      'Make a Hoe and a Watering Can at the workbench. Pick what you hold with the slot, bottom left.',
+      'Tap tall grass to cut it (not while holding the can or compost): it often hides seeds.',
+      'Hoe open grass or highland, then tap the soil holding a seed, carrot or potato.',
+      'Soil near water or a Stone Well stays wet and grows fastest. Watering keeps it wet for 10 minutes.',
+      'Rich Compost speeds a crop, sapling or bamboo shoot. Ripe crops are picked with a tap.',
+    ],
+  ],
+  [
+    'Animals',
+    [
+      'Hold food an animal likes and it follows: wheat for cows, seeds for chickens, carrots or potatoes for pigs.',
+      'Build a pen with Wooden Fences and a Fence Gate, lead them in, then walk out by yourself.',
+      'Tap an animal holding its food to feed it. Two fed adults close together have a baby.',
+      'Fed animals leave milk, eggs or truffles. Tap the animal to collect.',
+    ],
+  ],
+  [
     'Making it home',
     [
-      'Place decor from the Build tab. Edit layout moves it or refunds it.',
+      'Place decor from the Build tab. Edit layout moves, turns or refunds it. R also rotates.',
+      'The signboard and Harvest Chest can be moved from Build > Stations.',
       'Save up for the Island Cabin, tap it to walk inside and furnish it. Leave by the doormat.',
       'Everything you place adds to your Cozy Score.',
     ],

@@ -44,7 +44,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
         reason.includes('UNAUTHORIZED')
           ? ''
           : reason.includes('OLD_SERVER')
-            ? 'The database is older than the game. In supabase/migrations, run 001_init.sql and then 002_world_and_cabin.sql, then press Retry.'
+            ? 'The database is older than the game. In supabase/migrations, run 001_init.sql, 002_world_and_cabin.sql, 003_resources.sql and 004_farming.sql in that order, then press Retry.'
             : 'Could not reach the island.',
       )
       setPhase('stranger')

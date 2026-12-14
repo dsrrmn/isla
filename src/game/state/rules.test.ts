@@ -10,18 +10,19 @@ import {
   cleanSign,
   cozyScore,
   defaultSave,
+  emptyInventory,
   isUnlocked,
   parseSave,
   type Action,
   type SaveData,
 } from './rules.ts'
-import { PLOT_COSTS } from '../config/economy.ts'
+import { nodeHp, PLOT_COSTS } from '../config/economy.ts'
 
 const H = 3_600_000
 const T0 = 1_000 * H
 const rich = (): SaveData => ({
   ...defaultSave(),
-  inventory: { wood: 999, stone: 999, fish: 999, planks: 999, cutStone: 999, heartGems: 0 },
+  inventory: { ...emptyInventory(), wood: 999, stone: 999, fish: 999, planks: 999, cutStone: 999 },
 })
 const act = (save: SaveData, action: Action, now = T0) => applyAction(save, action, now)!
 
@@ -139,7 +140,7 @@ test('a step 3 save keeps progress but gets no free plots', () => {
   assert.deepEqual([save.inventory.wood, save.inventory.planks, save.sign], [7, 3, 'hi'])
   assert.deepEqual(save.plots, ['9,7']) // only what the lighthouse stands on
   assert.deepEqual(save.jobs, { planks: [null, null], cutStone: [T0 - 1, null] })
-  assert.equal(save.placedStructures.length, 3)
+  assert.equal(save.placedStructures.length, 5)
 })
 
 test('bad saved items drop out and a missing station returns', () => {
@@ -151,7 +152,7 @@ test('bad saved items drop out and a missing station returns', () => {
   })
   const save = parseSave(raw, T0)
   assert.deepEqual(save.plots, ['7,6'])
-  assert.deepEqual(save.placedStructures.map((p) => p.id).sort(), ['kiln', 'sawmill', 'workbench'])
+  assert.deepEqual(save.placedStructures.map((p) => p.id).sort(), ['harvest_chest', 'kiln', 'sawmill', 'signboard', 'workbench'])
   assert.deepEqual(save.placedDecor, [])
   assert.equal(parseSave('not json', T0).inventory.wood, 0)
 })
@@ -172,8 +173,10 @@ test('a 16x16 save moves to the middle of the big world, once', () => {
     { id: 'kiln', x: 29, y: 32 },
     { id: 'workbench', x: 34, y: 30 },
     { id: 'lantern', x: 28, y: 27 }, // on the plot bought at the old 1,0
+    { id: 'signboard', x: 31, y: 29 },
+    { id: 'harvest_chest', x: 32, y: 29 },
   ])
-  assert.equal(moved.placedDecor.length + moved.placedStructures.length, 5, 'nothing is lost')
+  assert.equal(moved.placedDecor.length + moved.placedStructures.length, 7, 'nothing is lost')
   const again = parseSave(JSON.stringify({ version: 2, ...moved }), T0)
   assert.deepEqual(again, moved)
 })
@@ -201,5 +204,5 @@ test('helpers roam to nodes without damaging them', () => {
   let worked = false
   for (let i = 0; i < 60 * 30; i++) worked = !!stepHelper(helper, 1 / 60, world) || worked
   assert.equal(worked, true)
-  assert.ok(world.nodes.every((n) => n.hp === 5))
+  assert.ok(world.nodes.every((n) => n.hp === nodeHp(n.kind, n.x, n.y)))
 })

@@ -5,12 +5,15 @@ import {
   ITEMS,
   RECIPE_IDS,
   RECIPES,
+  RESOURCES,
   TOOL_STATS,
   TOOLS,
   type RecipeId,
+  type Resource,
   type StationId,
   type ToolId,
 } from '../../game/config/economy.ts'
+import { FARM_RECIPES, type FarmRecipeId } from '../../game/config/farming.ts'
 import { canAfford, craftSeconds } from '../../game/state/rules.ts'
 import { dispatch, useIslaStore } from '../../game/state/useIslaStore.ts'
 import { CostList, Modal, PixelButton, useNow } from '../hud/ui.tsx'
@@ -106,11 +109,50 @@ function Tools() {
   )
 }
 
+/** Farm tools and seed making, also at the workbench. */
+function FarmGoods() {
+  const save = useIslaStore()
+  const { uiIcons } = getAtlas()
+
+  return (
+    <>
+      <h3 className="mt-0 mb-1.5 text-xs">Farming</h3>
+      {(Object.keys(FARM_RECIPES) as FarmRecipeId[]).map((id) => {
+        const { name, cost, output, once } = FARM_RECIPES[id]
+        const icon = RESOURCES.find((r) => r.key in output)!.icon
+        const owned = once && Object.keys(output).some((key) => save.inventory[key as Resource] > 0)
+        return (
+          <div key={id} className="mb-2 flex items-center gap-2" data-recipe={id}>
+            <img className="pixelated" src={uiIcons[icon].url} width={32} height={32} alt="" />
+            <div className="min-w-0 flex-1">
+              <div className="font-bold">{name}</div>
+              {!owned && <CostList cost={cost} have={save.inventory} />}
+            </div>
+            <PixelButton
+              disabled={owned || !canAfford(save.inventory, cost)}
+              onClick={() => void dispatch({ type: 'farmCraft', id })}
+            >
+              {owned ? 'Owned' : 'Craft'}
+            </PixelButton>
+          </div>
+        )
+      })}
+    </>
+  )
+}
+
 export function StationModal({ station, onClose }: { station: StationId; onClose: () => void }) {
   const recipe = RECIPE_IDS.find((id) => RECIPES[id].station === station)
   return (
     <Modal title={ITEMS[station].name} onClose={onClose}>
-      {recipe ? <Queue recipe={recipe} /> : <Tools />}
+      {recipe ? (
+        <Queue recipe={recipe} />
+      ) : (
+        <>
+          <Tools />
+          <FarmGoods />
+        </>
+      )}
       <div className="mt-2 flex justify-end">
         <PixelButton onClick={onClose}>Close</PixelButton>
       </div>

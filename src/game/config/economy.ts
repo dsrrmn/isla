@@ -7,6 +7,25 @@ export const RESOURCES = [
   { key: 'fish', label: 'Tide Fish', icon: 'icon_fish' },
   { key: 'planks', label: 'Planks', icon: 'icon_plank' },
   { key: 'cutStone', label: 'Cut Stone', icon: 'icon_cut_stone' },
+  // replanting and restocking; kept out of the top bar
+  { key: 'sapling', label: 'Saplings', icon: 'icon_sapling' },
+  { key: 'bambooShoot', label: 'Bamboo Shoots', icon: 'icon_bamboo_shoot' },
+  { key: 'fishFry', label: 'Fish Fry', icon: 'fish_fry' },
+  // farm tools are owned once; the rest is grown, gathered from animals or both
+  { key: 'hoe', label: 'Hoe', icon: 'icon_hoe' },
+  { key: 'wateringCan', label: 'Watering Can', icon: 'icon_watering_can' },
+  { key: 'wheat', label: 'Wheat', icon: 'icon_wheat' },
+  { key: 'wheatSeeds', label: 'Wheat Seeds', icon: 'icon_wheat_seeds' },
+  { key: 'carrot', label: 'Carrots', icon: 'icon_carrot' },
+  { key: 'potato', label: 'Potatoes', icon: 'icon_potato' },
+  { key: 'pumpkin', label: 'Pumpkins', icon: 'icon_pumpkin' },
+  { key: 'pumpkinSeeds', label: 'Pumpkin Seeds', icon: 'icon_pumpkin_seeds' },
+  { key: 'melonSlice', label: 'Melon Slices', icon: 'icon_melon_slice' },
+  { key: 'melonSeeds', label: 'Melon Seeds', icon: 'icon_melon_seeds' },
+  { key: 'compost', label: 'Rich Compost', icon: 'icon_compost' },
+  { key: 'milk', label: 'Milk', icon: 'icon_milk' },
+  { key: 'egg', label: 'Eggs', icon: 'icon_egg' },
+  { key: 'truffle', label: 'Truffles', icon: 'icon_truffle' },
   // earned only from co-op events
   { key: 'heartGems', label: 'Heart Gems', icon: 'icon_heart_gem' },
 ] as const
@@ -41,7 +60,35 @@ export const NODE_DROP: Record<NodeKind, Resource> = {
   starlight_crater: 'stone',
   tide_pool: 'fish',
   coral_reef: 'fish',
+  shore: 'fish',
 }
+
+/** Gone for good once harvested: the tile turns into open land. Everything else respawns. */
+export const CLEARED_NODES: NodeKind[] = ['palm', 'pine', 'bamboo', 'rock', 'iron_cave']
+/** Finite stock: a fished-out spot stays quiet until Fish Fry restock it. */
+export const FISH_NODES: NodeKind[] = ['tide_pool', 'coral_reef']
+export const isExhaustible = (kind: NodeKind): boolean => CLEARED_NODES.includes(kind) || FISH_NODES.includes(kind)
+
+/** Swings to empty a node. A fish spot holds 4 to 6 catches, fixed by its tile. */
+export function nodeHp(kind: NodeKind, x: number, y: number): number {
+  if (FISH_NODES.includes(kind)) return 4 + ((x * 7 + y * 13) % 3)
+  // finite stone gives double, so the cove's three boulders can pay for the first plot
+  return kind === 'rock' || kind === 'iron_cave' ? 10 : 5
+}
+
+/** What a felled tree or clump drops, always at least one. */
+export const SEED_DROP: Partial<Record<NodeKind, 'sapling' | 'bambooShoot'>> = {
+  palm: 'sapling',
+  pine: 'sapling',
+  bamboo: 'bambooShoot',
+}
+export const CROPS = {
+  palm: { name: 'Palm Sapling', item: 'sapling' as Resource, seconds: 600 },
+  bamboo: { name: 'Bamboo Shoot', item: 'bambooShoot' as Resource, seconds: 300 },
+}
+export type CropKind = keyof typeof CROPS
+/** Wild coastal casting: a quarter of a fish per swing, and it never runs out. */
+export const SHORE_YIELD = 0.25
 
 export const MAX_HELPER_LEVEL = 5
 
@@ -63,7 +110,8 @@ export const HELPERS = {
     resource: 'stone' as Resource,
     nodes: ['rock', 'clay_bank', 'iron_cave', 'obsidian_vein', 'crystal'] as NodeKind[],
     rates: rates(25, 380),
-    hire: { wood: 10, stone: 20 } as Cost,
+    // wood only: boulders are finite, so the stone helper must never need stone
+    hire: { wood: 30 } as Cost,
     upgrade: (level: number): Cost => ({ planks: 2 * level, cutStone: 4 * level }),
   },
 }
@@ -87,6 +135,8 @@ export const ITEMS = {
   sawmill: { name: 'Sawmill', group: 'station', unique: true, walkable: false, cozy: 0, cost: {} as Cost },
   kiln: { name: 'Kiln', group: 'station', unique: true, walkable: false, cozy: 0, cost: {} as Cost },
   workbench: { name: 'Workbench', group: 'station', unique: true, walkable: false, cozy: 0, cost: {} as Cost },
+  signboard: { name: 'Signboard', group: 'station', unique: true, walkable: false, cozy: 0, cost: {} as Cost },
+  harvest_chest: { name: 'Harvest Chest', group: 'station', unique: true, walkable: false, cozy: 0, cost: {} as Cost },
   lantern: { name: 'Lantern Post', group: 'station', unique: false, walkable: false, cozy: 3, cost: { planks: 2, cutStone: 2 } as Cost },
   wood_path: { name: 'Wood Path', group: 'decor', unique: false, walkable: true, cozy: 1, cost: { wood: 2 } as Cost },
   stone_path: { name: 'Stone Path', group: 'decor', unique: false, walkable: true, cozy: 1, cost: { stone: 2 } as Cost },
@@ -95,6 +145,8 @@ export const ITEMS = {
   flower_bed: { name: 'Flower Bed', group: 'decor', unique: false, walkable: false, cozy: 4, cost: { wood: 6, stone: 2 } as Cost },
   wood_bench: { name: 'Wood Bench', group: 'decor', unique: false, walkable: false, cozy: 5, cost: { planks: 2 } as Cost },
   campfire: { name: 'Campfire', group: 'decor', unique: false, walkable: false, cozy: 6, cost: { wood: 10, stone: 5 } as Cost },
+  fence_gate: { name: 'Fence Gate', group: 'decor', unique: false, walkable: true, cozy: 1, cost: { wood: 6 } as Cost },
+  stone_well: { name: 'Stone Well', group: 'decor', unique: false, walkable: false, cozy: 6, cost: { stone: 20, planks: 5 } as Cost },
   // cabin decor that needs a blueprint found in a cache
   captains_wheel: { name: "Captain's Wheel", group: 'decor', unique: false, walkable: false, cozy: 8, cost: { planks: 4 } as Cost, blueprint: true },
   amphora: { name: 'Sunken Amphora', group: 'decor', unique: false, walkable: false, cozy: 9, cost: { cutStone: 4 } as Cost, blueprint: true },
@@ -105,12 +157,15 @@ export const ITEM_IDS = Object.keys(ITEMS) as ItemId[]
 export type StationId = 'sawmill' | 'kiln' | 'workbench'
 export const needsBlueprint = (id: ItemId): boolean => 'blueprint' in ITEMS[id]
 
-/** Where the three stations stand on a fresh island. */
-export const STATION_SPOTS: Record<StationId, { x: number; y: number }> = {
+/** Where the stations, the signboard and the chest stand on a fresh island. All can be moved. */
+export const STATION_SPOTS: Record<StationId | 'signboard' | 'harvest_chest', { x: number; y: number }> = {
   sawmill: { x: 29, y: 30 },
   kiln: { x: 29, y: 32 },
   workbench: { x: 34, y: 30 },
+  signboard: { x: 31, y: 29 },
+  harvest_chest: { x: 32, y: 29 },
 }
+export type FixtureId = keyof typeof STATION_SPOTS
 
 /** Index 0 is Lv.1. */
 export const TOOL_STATS = [
@@ -211,16 +266,16 @@ export const CACHE_NAMES: Record<CacheKind, string> = {
 
 /** What each cache holds, keyed by its id in POIS. Each opens once per island. */
 export const CACHE_LOOT: Record<string, { loot: Cost; blueprint?: ItemId }> = {
-  crate_southwest: { loot: { planks: 12, cutStone: 6 }, blueprint: 'captains_wheel' },
-  crate_southeast: { loot: { planks: 15, fish: 10 } },
+  crate_southwest: { loot: { planks: 12, cutStone: 6, carrot: 4 }, blueprint: 'captains_wheel' },
+  crate_southeast: { loot: { planks: 15, fish: 10, melonSeeds: 4 } },
   crate_islet: { loot: { planks: 30, cutStone: 30, heartGems: 5 } },
-  crate_northeast: { loot: { planks: 10, cutStone: 14 } },
+  crate_northeast: { loot: { planks: 10, cutStone: 14, potato: 4 } },
   chest_ridge: { loot: { cutStone: 25, heartGems: 3 } },
-  chest_highlands: { loot: { cutStone: 20, heartGems: 2 }, blueprint: 'amphora' },
-  chest_woods: { loot: { planks: 25, heartGems: 2 } },
-  barrel_west: { loot: { wood: 60, fish: 8 } },
-  barrel_east: { loot: { stone: 60, cutStone: 6 } },
-  barrel_south: { loot: { wood: 40, fish: 15 } },
+  chest_highlands: { loot: { cutStone: 20, heartGems: 2, pumpkinSeeds: 4 }, blueprint: 'amphora' },
+  chest_woods: { loot: { planks: 25, heartGems: 2, pumpkinSeeds: 4 } },
+  barrel_west: { loot: { wood: 60, fish: 8, carrot: 4 } },
+  barrel_east: { loot: { stone: 60, cutStone: 6, potato: 4 } },
+  barrel_south: { loot: { wood: 40, fish: 15, melonSeeds: 4, potato: 2 } },
   barrel_north: { loot: { wood: 40, stone: 40 } },
   relic_north: { loot: { cutStone: 15, heartGems: 4 } },
   relic_starlight: { loot: { heartGems: 6 }, blueprint: 'relic_idol' },
@@ -249,7 +304,7 @@ export const STRUCTURES: Record<StructureKind, { name: string; description: stri
   old_pier: {
     name: 'Collapsed Pier',
     description: 'Rotten boards over a promising stretch of water.',
-    perk: 'A rich fishing spot: 50% more fish and quicker respawns.',
+    perk: 'A rich fishing spot: 50% more fish.',
     cost: { wood: 100, planks: 25 },
   },
   bridge: {
@@ -264,7 +319,6 @@ export const WINDMILL_BONUS = 0.25
 /** Plots cleared each way from a repaired watchtower's plot. */
 export const WATCHTOWER_RADIUS = 1
 export const PIER_YIELD = 1.5
-export const PIER_RESPAWN = 0.5
 
 export const SIGN_MAX = 140
 

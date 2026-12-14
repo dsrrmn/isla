@@ -11,10 +11,12 @@ import {
   RESOURCES,
   type CabinItemId,
   type Cost,
+  type CropKind,
   type Inventory,
   type ItemId,
 } from '../../game/config/economy.ts'
 import type { Point } from '../../game/config/mapLayout.ts'
+import type { Rotation } from '../../game/state/rules.ts'
 
 export function PixelButton({
   active = false,
@@ -61,13 +63,14 @@ export function useNow(ms: number, active = true): number {
 
 /** What a tap on the island does while the Build tab is arranging things. */
 export type BuildMode =
-  | { type: 'place'; item: ItemId }
-  | { type: 'move'; from: Point }
+  | { type: 'place'; item: ItemId; rot?: Rotation }
+  | { type: 'move'; from: Point; rot?: Rotation }
+  | { type: 'plant'; kind: CropKind }
   | { type: 'edit' }
   /** building or moving the 2x2 Island Cabin */
   | { type: 'cabin' }
-  | { type: 'placeIndoor'; item: CabinItemId }
-  | { type: 'moveIndoor'; item: CabinItemId; from: Point }
+  | { type: 'placeIndoor'; item: CabinItemId; rot?: Rotation }
+  | { type: 'moveIndoor'; item: CabinItemId; from: Point; rot?: Rotation }
   | { type: 'editIndoor' }
   | null
 
@@ -77,6 +80,8 @@ export const cabinIcon = (id: CabinItemId): string =>
 export function itemIcon(id: ItemId): string {
   const { landmarks, structures } = getAtlas()
   if (id === 'lantern') return landmarks.lantern_lit.url
+  if (id === 'signboard') return landmarks.signboard.url
+  if (id === 'harvest_chest') return landmarks.harvest_chest_closed.url
   return structures[id === 'campfire' ? 'campfire_0' : id].url
 }
 

@@ -9,8 +9,11 @@ import {
   type Action,
   type Furnished,
   type Placed,
+  type Planted,
+  type Rotation,
   type SaveData,
 } from './rules.ts'
+import type { Animal, FieldCrop } from './farm.ts'
 
 export interface StorageAdapter {
   load(): Promise<SaveData>
@@ -36,7 +39,7 @@ export function createLocalStorageAdapter(): StorageAdapter {
     return parseSave(raw, Date.now())
   }
   const write = (data: SaveData): void => {
-    memory = JSON.stringify({ version: 2, ...data })
+    memory = JSON.stringify({ version: 3, ...data })
     try {
       localStorage.setItem(KEY, memory)
     } catch (error) {
@@ -83,6 +86,13 @@ interface ServerState {
     cabin_built?: boolean
     cabin_x: number | null
     cabin_y: number | null
+    /** both missing until 003_resources.sql has run */
+    depleted?: string[]
+    planted?: Record<string, { kind: Planted['kind']; at: number }>
+    /** all three missing until 004_farming.sql has run */
+    farmland?: Record<string, number>
+    crops?: Record<string, { kind: FieldCrop['kind']; grown: number; since: number }>
+    animals?: Record<string, Animal>
     signboard_note: string
     signboard_author: string | null
     coop_event: { id: string; x: number; y: number; expiresAt: number; claimed: boolean } | null
@@ -90,15 +100,15 @@ interface ServerState {
   }
   helpers: { helper_type: string; tier: number; banked: number; last_collected_at: number }[]
   queue: { recipe_key: RecipeId; slot: number; completes_at: number }[]
-  decor: { item_key: Placed['id']; category: 'station' | 'decor'; grid_x: number; grid_y: number }[]
-  cabin_decor?: { item_key: Furnished['id']; grid_x: number; grid_y: number }[]
+  decor: { item_key: Placed['id']; category: 'station' | 'decor'; grid_x: number; grid_y: number; rot?: Rotation }[]
+  cabin_decor?: { item_key: Furnished['id']; grid_x: number; grid_y: number; rot?: Rotation }[]
   profiles: { id: string; display_name: string; avatar_config: SaveData['avatar']; stats: Cost }[]
 }
 
 function toSave(state: ServerState): SaveData {
   const { island } = state
   // old coordinates would scatter stations and plots across the new map
-  if (island.map_version !== 4 || island.cabin_built === undefined) throw new Error('OLD_SERVER')
+  if (island.map_version !== 6 || island.cabin_built === undefined || !island.animals) throw new Error('OLD_SERVER')
   // countdowns run on the device clock, so shift server times onto it
   const local = (ms: number) => ms - state.now + Date.now()
   const save = defaultSave()
@@ -119,7 +129,38 @@ function toSave(state: ServerState): SaveData {
   save.tools = island.tools
   save.lighthouse = island.landmarks.lighthouse
   save.cabin = island.cabin_built ? { x: island.cabin_x!, y: island.cabin_y! } : null
-  save.cabinDecor = (state.cabin_decor ?? []).map((d) => ({ id: d.item_key, x: d.grid_x, y: d.grid_y }))
+  save.cabinDecor = (state.cabin_decor ?? []).map((d) => ({
+    id: d.item_key,
+    x: d.grid_x,
+    y: d.grid_y,
+    ...(d.rot && { rot: d.rot }),
+  }))
+  save.depleted = island.depleted!
+  const tile = (key: string) => {
+    const [x, y] = key.split(',').map(Number)
+    return { x, y }
+  }
+  save.farmlandTiles = Object.entries(island.farmland ?? {}).map(([key, wetUntil]) => ({
+    ...tile(key),
+    wetUntil: wetUntil && local(wetUntil),
+  }))
+  save.plantedCrops = Object.entries(island.crops ?? {}).map(([key, crop]) => ({
+    ...tile(key),
+    ...crop,
+    since: local(crop.since),
+  }))
+  // 0 means never, so it is not shifted onto this clock
+  const at = (ms: number) => ms && local(ms)
+  save.animals = Object.fromEntries(
+    Object.entries(island.animals).map(([id, a]) => [
+      id,
+      { ...a, born: at(a.born), love: at(a.love), breed: at(a.breed), happy: at(a.happy), since: at(a.since) },
+    ]),
+  )
+  save.planted = Object.entries(island.planted ?? {}).map(([key, { kind, at }]) => {
+    const [x, y] = key.split(',').map(Number)
+    return { x, y, kind, at: local(at) }
+  })
   save.sign = island.signboard_note
   save.lootedPois = island.looted_pois
   save.repairedPois = island.repaired_pois
@@ -127,7 +168,7 @@ function toSave(state: ServerState): SaveData {
   const placed = (category: string) =>
     state.decor
       .filter((d) => d.category === category)
-      .map((d) => ({ id: d.item_key, x: d.grid_x, y: d.grid_y }))
+      .map((d) => ({ id: d.item_key, x: d.grid_x, y: d.grid_y, ...(d.rot && { rot: d.rot }) }))
   save.placedStructures = placed('station')
   save.placedDecor = placed('decor')
   const event = island.coop_event
@@ -197,14 +238,40 @@ export function createSupabaseAdapter(client: SupabaseClient) {
         return ['upgrade_tool', { p_tool: action.tool, p_from_level: seen.tools[action.tool] }]
       case 'buildLighthouse':
         return ['upgrade_landmark', { p_landmark: 'lighthouse', p_from_stage: seen.lighthouse }]
+      case 'breakNode':
+        return ['break_node', { p_x: action.x, p_y: action.y }]
+      case 'restock':
+        return ['restock_spot', { p_x: action.x, p_y: action.y }]
+      case 'plant':
+        return ['plant_crop', { p_kind: action.kind, p_x: action.x, p_y: action.y }]
+      case 'farm':
+        return ['farm_tile', { p_op: action.op, p_x: action.x, p_y: action.y, p_kind: action.kind ?? null }]
+      case 'farmCraft':
+        return ['farm_craft', { p_id: action.id }]
+      case 'feed':
+        return ['feed_animal', { p_id: action.id, p_food: action.food, p_x: action.x, p_y: action.y }]
+      case 'collectAnimal':
+        return ['collect_animal', { p_id: action.id }]
+      case 'herd':
+        return ['herd_animals', { p_moves: action.moves }]
       case 'cabin':
         return ['build_or_move_cabin', { p_x: action.x, p_y: action.y }]
       case 'placeIndoor':
-        return ['craft_and_place_cabin_decor', { p_item: action.item, p_x: action.x, p_y: action.y }]
+        return [
+          'craft_and_place_cabin_decor',
+          { p_item: action.item, p_x: action.x, p_y: action.y, p_rot: action.rot ?? 0 },
+        ]
       case 'moveIndoor':
         return [
           'move_or_remove_cabin_decor',
-          { p_item: action.item, p_from_x: action.from.x, p_from_y: action.from.y, p_to_x: action.x, p_to_y: action.y },
+          {
+            p_item: action.item,
+            p_from_x: action.from.x,
+            p_from_y: action.from.y,
+            p_to_x: action.x,
+            p_to_y: action.y,
+            p_rot: action.rot,
+          },
         ]
       case 'pickUpIndoor':
         return ['move_or_remove_cabin_decor', { p_item: action.item, p_from_x: action.x, p_from_y: action.y }]
@@ -215,11 +282,11 @@ export function createSupabaseAdapter(client: SupabaseClient) {
       case 'sign':
         return ['update_signboard', { p_note: action.text }]
       case 'place':
-        return ['craft_and_place_decor', { p_item: action.item, p_x: action.x, p_y: action.y }]
+        return ['craft_and_place_decor', { p_item: action.item, p_x: action.x, p_y: action.y, p_rot: action.rot ?? 0 }]
       case 'move':
         return [
           'move_or_remove_decor',
-          { p_from_x: action.from.x, p_from_y: action.from.y, p_to_x: action.x, p_to_y: action.y },
+          { p_from_x: action.from.x, p_from_y: action.from.y, p_to_x: action.x, p_to_y: action.y, p_rot: action.rot },
         ]
       case 'pickUp':
         return ['move_or_remove_decor', { p_from_x: action.x, p_from_y: action.y }]

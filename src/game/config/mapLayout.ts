@@ -20,7 +20,8 @@ export type NodeKind =
   | 'obsidian_vein'
   | 'crystal'
   | 'starlight_crater'
-export type PropKind = 'signboard' | 'harvest_chest'
+  /** open water being cast into; never on the map */
+  | 'shore'
 
 export interface Point {
   x: number
@@ -32,7 +33,6 @@ export interface Tile extends Point {
   /** "px,py" of the 4x4 plot this tile belongs to */
   plot: string
   node?: NodeKind
-  prop?: PropKind
 }
 
 export const TERRAIN_KEYS: Record<string, Terrain> = {
@@ -57,7 +57,6 @@ export const NODE_KEYS: Record<string, NodeKind> = {
   X: 'crystal',
   Q: 'starlight_crater',
 }
-export const PROP_KEYS: Record<string, PropKind> = { S: 'signboard', H: 'harvest_chest' }
 
 /** 2x2 footprint of the lighthouse, inside plot 9,7. */
 export const LIGHTHOUSE_SITE = { x: 36, y: 28, size: 2 } as const
@@ -168,7 +167,6 @@ export const tiles: readonly Tile[] = TERRAIN.flatMap((row, y) =>
       plot: plotOf(x, y),
       terrain: TERRAIN_KEYS[key],
       node: NODE_KEYS[object],
-      prop: PROP_KEYS[object],
     }
   }),
 )
@@ -182,7 +180,7 @@ for (const poi of POIS) {
   for (const { x, y } of poiTiles(poi)) {
     const tile = tileAt(x, y)
     const water = !!tile?.terrain.startsWith('water')
-    if (!tile || tile.node || tile.prop || water !== (poi.kind === 'bridge') || poiAt(x, y) !== poi) {
+    if (!tile || tile.node || water !== (poi.kind === 'bridge') || poiAt(x, y) !== poi) {
       throw new Error(`mapLayout: ${poi.id} cannot stand on ${x},${y}`)
     }
   }

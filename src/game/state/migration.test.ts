@@ -9,6 +9,10 @@ import {
   CABIN_ITEMS,
   CACHE_LOOT,
   CHEST_HOURS,
+  CLEARED_NODES,
+  CROPS,
+  FISH_NODES,
+  SEED_DROP,
   CRAFT_SLOTS,
   GEODE_REWARD,
   HELPER_IDS,
@@ -28,13 +32,33 @@ import {
   TOOLS,
 } from '../config/economy.ts'
 import {
+  ANIMAL_KINDS,
+  ANIMALS,
+  BREED_COOLDOWN_MS,
+  BREED_RANGE,
+  CROP_STAGES,
+  DRY_SPEED,
+  FARM_CROP_IDS,
+  FARM_CROPS,
+  FARM_RECIPES,
+  GROW_UP_MS,
+  HAPPY_MS,
+  LOVE_MS,
+  MAX_ANIMALS,
+  PRODUCE_MAX,
+  PRODUCE_MS,
+  TOGETHER_SPEED,
+  WATER_RANGE,
+  WATERED_MS,
+  WILD,
+} from '../config/farming.ts'
+import {
   GRID,
   LIGHTHOUSE_PLOT,
   LIGHTHOUSE_SITE,
   NODE_KEYS,
   POIS,
   type StructureKind,
-  PROP_KEYS,
   STARTER_PLOTS,
   TERRAIN_KEYS,
   tileAt,
@@ -46,7 +70,7 @@ const server = JSON.parse(sql.split('$config$')[1])
 const invert = (keys: Record<string, string>) =>
   Object.fromEntries(Object.entries(keys).map(([letter, name]) => [name, letter]))
 const terrainKey = invert(TERRAIN_KEYS)
-const objectKey = invert({ ...NODE_KEYS, ...PROP_KEYS })
+const objectKey = invert(NODE_KEYS)
 const rows = (key: (x: number, y: number) => string) =>
   Array.from({ length: GRID }, (_, y) => Array.from({ length: GRID }, (_, x) => key(x, y)).join(''))
 
@@ -55,7 +79,7 @@ test('001_init.sql agrees with economy.ts and mapLayout.ts', () => {
     starterPlots: STARTER_PLOTS,
     terrain: rows((x, y) => terrainKey[tileAt(x, y)!.terrain]),
     objects: rows((x, y) => {
-      const object = tileAt(x, y)!.node ?? tileAt(x, y)!.prop
+      const object = tileAt(x, y)!.node
       return object ? objectKey[object] : '.'
     }),
     lighthouseSite: LIGHTHOUSE_SITE,
@@ -108,5 +132,56 @@ test('002_world_and_cabin.sql agrees with the cabin catalog and room', () => {
         return [id, { category: group, w, h, layer, cost }]
       }),
     ),
+  })
+})
+
+const resourceSql = readFileSync(
+  new URL('../../../supabase/migrations/003_resources.sql', import.meta.url),
+  'utf8',
+)
+
+test('003_resources.sql agrees with the finite resources', () => {
+  const letters = (kinds: string[]) => Object.fromEntries(kinds.map((kind) => [objectKey[kind], kind]))
+  const pier = POIS.find((p) => p.spot)!
+  assert.deepEqual(JSON.parse(resourceSql.split('$resources$')[1]), {
+    clears: letters(CLEARED_NODES),
+    fish: letters(FISH_NODES),
+    seeds: SEED_DROP,
+    crops: Object.fromEntries(Object.entries(CROPS).map(([id, { item, seconds }]) => [id, { item, seconds }])),
+    pier: { poi: pier.id, ...pier.spot },
+  })
+})
+
+const farmingSql = readFileSync(
+  new URL('../../../supabase/migrations/004_farming.sql', import.meta.url),
+  'utf8',
+)
+
+test('004_farming.sql agrees with farming.ts', () => {
+  assert.deepEqual(JSON.parse(farmingSql.split('$farming$')[1]), {
+    crops: Object.fromEntries(
+      FARM_CROP_IDS.map((id) => {
+        const { seed, seconds, yields } = FARM_CROPS[id]
+        return [id, { seed, seconds, yields }]
+      }),
+    ),
+    recipes: Object.fromEntries(
+      Object.entries(FARM_RECIPES).map(([id, { cost, output, once }]) => [id, { cost, output, once }]),
+    ),
+    animals: Object.fromEntries(ANIMAL_KINDS.map((id) => [id, { foods: ANIMALS[id].foods, drop: ANIMALS[id].drop }])),
+    cropStages: CROP_STAGES,
+    drySpeed: DRY_SPEED,
+    togetherSpeed: TOGETHER_SPEED,
+    wateredMs: WATERED_MS,
+    waterRange: WATER_RANGE,
+    loveMs: LOVE_MS,
+    happyMs: HAPPY_MS,
+    produceMs: PRODUCE_MS,
+    produceMax: PRODUCE_MAX,
+    growUpMs: GROW_UP_MS,
+    breedCooldownMs: BREED_COOLDOWN_MS,
+    breedRange: BREED_RANGE,
+    maxAnimals: MAX_ANIMALS,
+    wild: Object.fromEntries(WILD.map(({ id, kind, x, y }) => [id, { kind, x, y }])),
   })
 })

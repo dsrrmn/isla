@@ -14,7 +14,7 @@ const showSprites = new URLSearchParams(window.location.search).get('sprites') =
 /** Mobile-safe viewport shell: fixed to the dynamic viewport height, children scroll inside. */
 export function App() {
   return (
-    <div className="flex h-dvh w-full flex-col overflow-hidden pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+    <div className="flex h-dvh w-full flex-col overflow-hidden pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
       {showSprites && SpritePreview ? (
         <Suspense>
           <SpritePreview />

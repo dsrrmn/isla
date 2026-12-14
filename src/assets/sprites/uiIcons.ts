@@ -1,3 +1,5 @@
+import { bamboo_shoot, sapling_0 } from './nodes.ts'
+import { art } from './pois.ts'
 import type { Matrix } from '../spriteBaker.ts'
 
 /** Wraps a 12x8 glyph in the shared speech-bubble frame. */
@@ -33,7 +35,32 @@ export const uiFrames = {
   frame_slot: frame('D', 'B', 'V'),
 } satisfies Record<string, Matrix>
 
+const icon_rotate = art(16, ({ rect }) => {
+  // three quarters of a ring with an arrow head
+  rect(5, 3, 6, 2, 'O')
+  rect(3, 5, 2, 6, 'O')
+  rect(5, 11, 6, 2, 'O')
+  rect(11, 8, 2, 3, 'O')
+  rect(9, 6, 6, 1, 'O')
+  rect(10, 5, 4, 1, 'O')
+  rect(11, 3, 2, 2, 'O')
+  rect(10, 7, 4, 1, 'O')
+})
+const fish_fry = art(16, ({ rect }) => {
+  for (const [x, y, key] of [[2, 3, 'T'], [8, 7, 'Y'], [3, 11, 'C']] as const) {
+    rect(x + 1, y, 4, 3, key)
+    rect(x + 5, y + 1, 1, 1, key)
+    rect(x, y - 1, 1, 2, key)
+    rect(x, y + 2, 1, 2, key)
+    rect(x + 4, y + 1, 1, 1, 'K')
+  }
+})
+
 export const uiIcons = {
+  icon_rotate,
+  fish_fry,
+  icon_sapling: sapling_0,
+  icon_bamboo_shoot: bamboo_shoot,
   icon_wood: [
     '................',
     '................',

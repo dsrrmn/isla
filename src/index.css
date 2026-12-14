@@ -47,7 +47,9 @@ button {
 }
 
 /* Desktop and other wide landscape screens */
-@custom-variant desk (@media (min-width: 700px) and (orientation: landscape));
+@custom-variant desk (@media (min-width: 700px) and (orientation: landscape) and (min-height: 541px));
+/* A phone on its side */
+@custom-variant mland (@media (orientation: landscape) and (max-height: 540px));
 
 /* 9-slice pixel frames; the data URLs are baked at boot (main.tsx) */
 @utility frame {
@@ -78,10 +80,46 @@ button {
   grid-template-areas: 'top' 'stage' 'panel' 'dock';
 }
 
-@media (min-width: 700px) and (orientation: landscape) {
+@media (min-width: 700px) and (orientation: landscape) and (min-height: 541px) {
   .game {
     grid-template-columns: minmax(0, 1fr) 20rem;
     grid-template-rows: auto auto minmax(0, 1fr);
     grid-template-areas: 'top top' 'stage dock' 'stage panel';
+  }
+}
+
+/* The canvas takes the screen; counters float over it and the panel slides in from the rail */
+@media (orientation: landscape) and (max-height: 540px) {
+  .game {
+    --rail: 3.75rem;
+    position: relative;
+    grid-template-columns: minmax(0, 1fr) var(--rail);
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: 'stage dock';
+  }
+  .game > header {
+    grid-area: auto;
+    position: absolute;
+    top: 0.25rem;
+    left: 0.25rem;
+    z-index: 20;
+  }
+  .game > section {
+    grid-area: auto;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: var(--rail);
+    width: min(20rem, 60%);
+    z-index: 30;
+    visibility: hidden;
+    transform: translateX(2rem);
+    transition:
+      transform 0.15s steps(4),
+      visibility 0.15s;
+  }
+  .game[data-drawer] > section {
+    visibility: visible;
+    transform: none;
   }
 }

@@ -39,7 +39,7 @@ export function CoopOverlay({
   return (
     <>
       {shared && (
-        <div className="pointer-events-none absolute top-1.5 left-1.5 flex flex-col items-start gap-1 text-xs text-ink">
+        <div className="pointer-events-none absolute top-1.5 left-1.5 flex flex-col items-start gap-1 text-xs text-ink mland:top-14">
           {together && (
             <span className="frame frame-active flex items-center gap-1 px-1 font-bold" data-together>
               <img className="pixelated" src={uiIcons.emote_heart.url} width={16} height={16} alt="" />

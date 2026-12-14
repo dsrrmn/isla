@@ -3,7 +3,7 @@ import { getAtlas } from '../../assets/atlas.ts'
 import { PALETTE } from '../../assets/palette.ts'
 import { GRID, POIS, tiles, type Poi, type Terrain } from '../../game/config/mapLayout.ts'
 import type { createEngine } from '../../game/engine/canvasRenderer.ts'
-import { isStructure, isUnlocked } from '../../game/state/rules.ts'
+import { isStructure, isUnlocked, nodeOn } from '../../game/state/rules.ts'
 import { getIslaState } from '../../game/state/useIslaStore.ts'
 
 const MIST = PALETTE.V
@@ -38,7 +38,7 @@ export function Minimap({ engine }: { engine: () => ReturnType<typeof createEngi
       for (const tile of tiles) {
         ctx.fillStyle = !isUnlocked(plots, tile.x, tile.y)
           ? MIST
-          : tile.node || tile.prop
+          : nodeOn(getIslaState(), tile.x, tile.y)
             ? PALETTE.F
             : GROUND[tile.terrain]
         ctx.fillRect(tile.x, tile.y, 1, 1)

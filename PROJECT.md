@@ -16,6 +16,7 @@
 3. **Mobile-First Ergonomics:**
    - Portrait viewport (`375x812`, `100dvh`, `overflow-hidden`): Top 55-60% is the interactive island canvas; bottom is a chunky 4-tab thumb dock (`Island`, `Helpers`, `Build`, `Settings`). Touch targets must be at least 44x44px.
    - Desktop landscape viewport: Centered tabletop island canvas framed by persistent side panels for helpers, crafting queues, and logs without tab hopping.
+   - Phone landscape (height <= 540px): canvas over at least 80% of the screen, floating counters, a right-hand icon rail and a slide-over drawer; safe-area insets on all sides.
 4. **Server-Authoritative Economy (Phase 2+):** Never trust client clocks for offline helper storage or crafting completion. All resource spends, tile unlocks, and collections must execute inside atomic Postgres RPC functions using `FOR UPDATE` row locks.
 5. **No Punishing Decay:** Offline time is strictly additive. Crops never wilt, helpers never starve, and missed days never erase progress.
 6. **Personal Flavor Constraint:** Orchard and kitchen recipes feature tropical fruits like coconuts and wild berries, with strictly zero mangoes anywhere in the game.
@@ -58,3 +59,5 @@ supabase/
   migrations/
     001_init.sql        # Tables, RLS policies, and atomic RPC functions
     002_world_and_cabin.sql  # Cabin columns, indoor decor table and RPCs; run after 001
+    003_resources.sql # Finite resources, planting, rotation; run after 002
+    004_farming.sql   # Farming and animals; run after 003

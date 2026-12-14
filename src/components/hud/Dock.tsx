@@ -12,7 +12,7 @@ export type Tab = (typeof TABS)[number][0]
 export function Dock({ tab, onSelect }: { tab: Tab; onSelect: (tab: Tab) => void }) {
   const { uiIcons } = getAtlas()
   return (
-    <nav className="grid grid-cols-4 gap-1.5 border-t-4 border-bark bg-ocean p-1.5 [grid-area:dock] desk:border-t-0 desk:border-b-4">
+    <nav className="grid grid-cols-4 gap-1.5 border-t-4 border-bark bg-ocean p-1.5 [grid-area:dock] desk:border-t-0 desk:border-b-4 mland:flex mland:flex-col mland:justify-center mland:border-t-0 mland:border-l-4 mland:p-0.5">
       {TABS.map(([name, icon]) => (
         <button
           key={name}
@@ -22,7 +22,7 @@ export function Dock({ tab, onSelect }: { tab: Tab; onSelect: (tab: Tab) => void
           onClick={() => onSelect(name)}
         >
           <img className="pixelated" src={uiIcons[icon].url} width={32} height={32} alt="" />
-          {name}
+          <span className="mland:sr-only">{name}</span>
         </button>
       ))}
     </nav>

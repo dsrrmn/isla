@@ -1,7 +1,7 @@
 -- Isla: the Island Cabin and its furniture.
 -- Run AFTER 001_init.sql, in the Supabase SQL Editor. Safe to run again.
 -- 001 replaces two functions that this file extends (isla_state and isla_can_place), so
--- whenever you run 001 again, run this file again straight after it.
+-- whenever you run 001 again, run this file again straight after it, and then 003_resources.sql.
 
 -- Mirrors CABIN_COST, CABIN_ITEMS and ROOM in src/game/config; `npm test` fails when they drift.
 create or replace function public.isla_cabin_config() returns jsonb

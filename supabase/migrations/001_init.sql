@@ -1,5 +1,5 @@
 -- Isla: closed two-player schema, RLS and atomic RPCs.
--- Then run 002_world_and_cabin.sql, and run it again every time this file is run again.
+-- Then run 002_world_and_cabin.sql and 003_resources.sql, and again every time this file is run again.
 -- Safe to run again: every statement is guarded. Paste the whole file into the Supabase SQL Editor.
 
 -- ---------------------------------------------------------------------------
@@ -107,7 +107,7 @@ select $config$
     "......P.....K................B..............C...................",
     "...........K.....K.........P..B..PR..R......K......I............",
     ".........B.....B.....B......P......P...RR.....K..I..............",
-    "..........................R....SH...............................",
+    "..........................R.....................................",
     ".............Y.KBB...................R.........RR...............",
     "..............Y......BBY...P........P......K...K.K..............",
     ".............K...B.B.....P.........R.....I.R.I.....K............",
@@ -156,7 +156,7 @@ select $config$
   ],
   "helpers": {
     "timber": { "resource": "wood", "rates": [30, 41, 55, 74, 100], "hire": { "wood": 20, "stone": 10 }, "upgrade": { "planks": 4, "cutStone": 2 } },
-    "crab": { "resource": "stone", "rates": [25, 34, 46, 62, 84], "hire": { "wood": 10, "stone": 20 }, "upgrade": { "planks": 2, "cutStone": 4 } }
+    "crab": { "resource": "stone", "rates": [25, 34, 46, 62, 84], "hire": { "wood": 30 }, "upgrade": { "planks": 2, "cutStone": 4 } }
   },
   "recipes": {
     "planks": { "station": "sawmill", "input": { "wood": 10 }, "output": { "planks": 2 }, "seconds": 30 },
@@ -167,10 +167,14 @@ select $config$
     "sawmill": { "category": "station", "unique": true, "cost": {} },
     "kiln": { "category": "station", "unique": true, "cost": {} },
     "workbench": { "category": "station", "unique": true, "cost": {} },
+    "signboard": { "category": "station", "unique": true, "cost": {} },
+    "harvest_chest": { "category": "station", "unique": true, "cost": {} },
     "lantern": { "category": "station", "unique": false, "cost": { "planks": 2, "cutStone": 2 } },
     "wood_path": { "category": "decor", "unique": false, "cost": { "wood": 2 } },
     "stone_path": { "category": "decor", "unique": false, "cost": { "stone": 2 } },
     "woven_rug": { "category": "decor", "unique": false, "cost": { "wood": 5, "planks": 1 } },
+    "fence_gate": { "category": "decor", "unique": false, "cost": { "wood": 6 } },
+    "stone_well": { "category": "decor", "unique": false, "cost": { "stone": 20, "planks": 5 } },
     "wooden_fence": { "category": "decor", "unique": false, "cost": { "wood": 4 } },
     "flower_bed": { "category": "decor", "unique": false, "cost": { "wood": 6, "stone": 2 } },
     "wood_bench": { "category": "decor", "unique": false, "cost": { "planks": 2 } },
@@ -179,7 +183,7 @@ select $config$
     "amphora": { "category": "decor", "unique": false, "cost": { "cutStone": 4 }, "blueprint": true },
     "relic_idol": { "category": "decor", "unique": false, "cost": { "planks": 2, "cutStone": 6 }, "blueprint": true }
   },
-  "stationSpots": { "sawmill": { "x": 29, "y": 30 }, "kiln": { "x": 29, "y": 32 }, "workbench": { "x": 34, "y": 30 } },
+  "stationSpots": { "sawmill": { "x": 29, "y": 30 }, "kiln": { "x": 29, "y": 32 }, "workbench": { "x": 34, "y": 30 }, "signboard": { "x": 31, "y": 29 }, "harvest_chest": { "x": 32, "y": 29 } },
   "toolStats": [{ "damage": 1, "yield": 1 }, { "damage": 2, "yield": 1.5 }, { "damage": 3, "yield": 2 }],
   "toolCosts": {
     "axe": [{ "planks": 6, "cutStone": 4 }, { "planks": 14, "cutStone": 10 }],
@@ -190,16 +194,16 @@ select $config$
   "signMax": 140,
   "geodeReward": { "stone": 30, "heartGems": 3 },
   "pois": {
-    "crate_southwest": { "kind": "shipwreck_crate", "x": 14, "y": 50, "w": 1, "h": 1, "loot": { "planks": 12, "cutStone": 6 }, "blueprint": "captains_wheel" },
-    "crate_southeast": { "kind": "shipwreck_crate", "x": 50, "y": 49, "w": 1, "h": 1, "loot": { "planks": 15, "fish": 10 } },
+    "crate_southwest": { "kind": "shipwreck_crate", "x": 14, "y": 50, "w": 1, "h": 1, "loot": { "planks": 12, "cutStone": 6, "carrot": 4 }, "blueprint": "captains_wheel" },
+    "crate_southeast": { "kind": "shipwreck_crate", "x": 50, "y": 49, "w": 1, "h": 1, "loot": { "planks": 15, "fish": 10, "melonSeeds": 4 } },
     "crate_islet": { "kind": "shipwreck_crate", "x": 34, "y": 61, "w": 1, "h": 1, "loot": { "planks": 30, "cutStone": 30, "heartGems": 5 } },
-    "crate_northeast": { "kind": "shipwreck_crate", "x": 49, "y": 16, "w": 1, "h": 1, "loot": { "planks": 10, "cutStone": 14 } },
+    "crate_northeast": { "kind": "shipwreck_crate", "x": 49, "y": 16, "w": 1, "h": 1, "loot": { "planks": 10, "cutStone": 14, "potato": 4 } },
     "chest_ridge": { "kind": "ancient_chest", "x": 14, "y": 12, "w": 1, "h": 1, "loot": { "cutStone": 25, "heartGems": 3 } },
-    "chest_highlands": { "kind": "ancient_chest", "x": 52, "y": 32, "w": 1, "h": 1, "loot": { "cutStone": 20, "heartGems": 2 }, "blueprint": "amphora" },
-    "chest_woods": { "kind": "ancient_chest", "x": 11, "y": 36, "w": 1, "h": 1, "loot": { "planks": 25, "heartGems": 2 } },
-    "barrel_west": { "kind": "supply_barrel", "x": 17, "y": 28, "w": 1, "h": 1, "loot": { "wood": 60, "fish": 8 } },
-    "barrel_east": { "kind": "supply_barrel", "x": 47, "y": 40, "w": 1, "h": 1, "loot": { "stone": 60, "cutStone": 6 } },
-    "barrel_south": { "kind": "supply_barrel", "x": 25, "y": 52, "w": 1, "h": 1, "loot": { "wood": 40, "fish": 15 } },
+    "chest_highlands": { "kind": "ancient_chest", "x": 52, "y": 32, "w": 1, "h": 1, "loot": { "cutStone": 20, "heartGems": 2, "pumpkinSeeds": 4 }, "blueprint": "amphora" },
+    "chest_woods": { "kind": "ancient_chest", "x": 11, "y": 36, "w": 1, "h": 1, "loot": { "planks": 25, "heartGems": 2, "pumpkinSeeds": 4 } },
+    "barrel_west": { "kind": "supply_barrel", "x": 17, "y": 28, "w": 1, "h": 1, "loot": { "wood": 60, "fish": 8, "carrot": 4 } },
+    "barrel_east": { "kind": "supply_barrel", "x": 47, "y": 40, "w": 1, "h": 1, "loot": { "stone": 60, "cutStone": 6, "potato": 4 } },
+    "barrel_south": { "kind": "supply_barrel", "x": 25, "y": 52, "w": 1, "h": 1, "loot": { "wood": 40, "fish": 15, "melonSeeds": 4, "potato": 2 } },
     "barrel_north": { "kind": "supply_barrel", "x": 28, "y": 15, "w": 1, "h": 1, "loot": { "wood": 40, "stone": 40 } },
     "relic_north": { "kind": "relic_pedestal", "x": 34, "y": 9, "w": 1, "h": 1, "loot": { "cutStone": 15, "heartGems": 4 } },
     "relic_starlight": { "kind": "relic_pedestal", "x": 7, "y": 8, "w": 1, "h": 1, "loot": { "heartGems": 6 }, "blueprint": "relic_idol" },

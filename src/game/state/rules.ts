@@ -8,7 +8,11 @@ import {
   CABIN_ITEM_IDS,
   CABIN_ITEMS,
   CHEST_HOURS,
+  CLEARED_NODES,
   CRAFT_SLOTS,
+  CROPS,
+  FISH_NODES,
+  SEED_DROP,
   HELPER_IDS,
   HELPERS,
   ITEM_IDS,
@@ -30,13 +34,24 @@ import {
   TOOL_STATS,
   TOOLS,
   type Cost,
+  type CropKind,
+  type FixtureId,
   type HelperId,
   type Inventory,
   type ItemId,
   type RecipeId,
-  type StationId,
   type ToolId,
 } from '../config/economy.ts'
+import { ANIMAL_KINDS, FARM_CROP_IDS, FARM_CROPS, isGrassTile } from '../config/farming.ts'
+import {
+  applyFarming,
+  farmlandAt,
+  settleCrops,
+  type Animal,
+  type Farmland,
+  type FarmingAction,
+  type FieldCrop,
+} from './farm.ts'
 import { roomKey } from '../config/cabinLayout.ts'
 import {
   isPlot,
@@ -49,6 +64,7 @@ import {
   STARTER_PLOTS,
   tileAt,
   tiles,
+  type NodeKind,
   type Poi,
   type Point,
   type StructureKind,
@@ -64,12 +80,23 @@ export interface HelperState {
   since: number
 }
 
+/** 0 faces south (the default, left out), 1 west, 2 north, 3 east */
+export type Rotation = 0 | 1 | 2 | 3
+
 export interface Placed extends Point {
   id: ItemId
+  rot?: Rotation
 }
 
 export interface Furnished extends Point {
   id: CabinItemId
+  rot?: Rotation
+}
+
+export interface Planted extends Point {
+  kind: CropKind
+  /** when it went into the ground */
+  at: number
 }
 
 export interface Player {
@@ -122,10 +149,22 @@ export interface SaveData {
   sign: string
   placedStructures: Placed[]
   placedDecor: Placed[]
+  /** tiles whose tree or boulder is gone, or whose fish spot is empty */
+  depleted: string[]
+  /** saplings and bamboo shoots */
+  planted: Planted[]
+  farmlandTiles: Farmland[]
+  plantedCrops: FieldCrop[]
+  /** only the animals something has happened to; see animalsOf */
+  animals: Record<string, Animal>
 }
 
 export type Action =
+  | FarmingAction
   | { type: 'gather'; batch: Cost }
+  /** a finite node was emptied */
+  | { type: 'breakNode' | 'restock'; x: number; y: number }
+  | { type: 'plant'; kind: CropKind; x: number; y: number }
   | { type: 'avatar'; avatar: AvatarLook }
   | { type: 'unlockPlot'; plot: string }
   | { type: 'hire'; id: HelperId }
@@ -138,12 +177,13 @@ export type Action =
   | { type: 'lootPoi' | 'repairPoi'; id: string }
   /** builds the cabin the first time, moves it after that */
   | { type: 'cabin'; x: number; y: number }
-  | { type: 'placeIndoor'; item: CabinItemId; x: number; y: number }
-  | { type: 'moveIndoor'; item: CabinItemId; from: Point; x: number; y: number }
+  | { type: 'placeIndoor'; item: CabinItemId; x: number; y: number; rot?: Rotation }
+  | { type: 'moveIndoor'; item: CabinItemId; from: Point; x: number; y: number; rot?: Rotation }
   | { type: 'pickUpIndoor'; item: CabinItemId; x: number; y: number }
   | { type: 'sign'; text: string }
-  | { type: 'place'; item: ItemId; x: number; y: number }
-  | { type: 'move'; from: Point; x: number; y: number }
+  | { type: 'place'; item: ItemId; x: number; y: number; rot?: Rotation }
+  /** the same tile with a new rot turns it on the spot */
+  | { type: 'move'; from: Point; x: number; y: number; rot?: Rotation }
   | { type: 'pickUp'; x: number; y: number }
   // online only
   | { type: 'profile'; name: string }
@@ -183,7 +223,12 @@ export const defaultSave = (): SaveData => ({
   cabin: null,
   cabinDecor: [],
   sign: '',
-  placedStructures: (Object.keys(STATION_SPOTS) as StationId[]).map((id) => ({
+  depleted: [],
+  planted: [],
+  farmlandTiles: [],
+  plantedCrops: [],
+  animals: {},
+  placedStructures: (Object.keys(STATION_SPOTS) as FixtureId[]).map((id) => ({
     id,
     ...STATION_SPOTS[id],
   })),
@@ -242,21 +287,44 @@ export function canPlaceCabin(save: SaveData, x: number, y: number): boolean {
   return [...cabinTiles({ x, y }), doorstep({ x, y })].every((t) => canPlace(bare, t.x, t.y))
 }
 
-const footprint = (id: CabinItemId, x: number, y: number): Point[] => {
+/** Tiles an indoor item covers across and down; a quarter turn swaps them. */
+export function cabinSize(id: CabinItemId, rot: Rotation = 0): { w: number; h: number } {
   const { w, h } = CABIN_ITEMS[id]
+  return rot % 2 ? { w: h, h: w } : { w, h }
+}
+
+export const nextRotation = (rot: Rotation = 0): Rotation => ((rot + 1) % 4) as Rotation
+
+/** Stores rot only when turned, so untouched saves keep their shape. */
+const turned = <T extends Point & { rot?: Rotation }>(entry: T, rot: Rotation = 0): T => {
+  const { rot: _, ...rest } = entry
+  return (rot ? { ...rest, rot } : rest) as T
+}
+
+export const footprint = (id: CabinItemId, x: number, y: number, rot: Rotation = 0): Point[] => {
+  const { w, h } = cabinSize(id, rot)
   return Array.from({ length: w * h }, (_, i) => ({ x: x + (i % w), y: y + Math.floor(i / w) }))
 }
 
 /** The item on a room tile: furniture first, then what hangs on the wall, then the rug. */
 export function cabinItemAt(save: SaveData, x: number, y: number): Furnished | undefined {
-  const here = save.cabinDecor.filter((d) => footprint(d.id, d.x, d.y).some((t) => t.x === x && t.y === y))
+  const here = save.cabinDecor.filter((d) => footprint(d.id, d.x, d.y, d.rot).some((t) => t.x === x && t.y === y))
   return here.find((d) => CABIN_ITEMS[d.id].layer !== 'rug') ?? here[0]
 }
 
 /** `moving` is the current anchor of the item being relocated. Layers only collide with themselves. */
-export function canFurnish(save: SaveData, id: CabinItemId, x: number, y: number, moving?: Point): boolean {
+export function canFurnish(
+  save: SaveData,
+  id: CabinItemId,
+  x: number,
+  y: number,
+  moving?: Point,
+  rot: Rotation = 0,
+): boolean {
   const { layer } = CABIN_ITEMS[id]
-  const tiles = footprint(id, x, y)
+  // rugs have no front, and wall items always face into the room
+  if (rot && layer !== 'floor') return false
+  const tiles = footprint(id, x, y, rot)
   const fits = tiles.every((t) => {
     const key = roomKey(t.x, t.y)
     return layer === 'wall' ? key === 'w' || key === 'o' : key === 'f' || key === 'b' || key === 'k'
@@ -265,15 +333,37 @@ export function canFurnish(save: SaveData, id: CabinItemId, x: number, y: number
   return save.cabinDecor.every((other) => {
     if (CABIN_ITEMS[other.id].layer !== layer) return true
     if (other.id === id && other.x === moving?.x && other.y === moving?.y) return true
-    return !footprint(other.id, other.x, other.y).some((a) => tiles.some((b) => a.x === b.x && a.y === b.y))
+    return !footprint(other.id, other.x, other.y, other.rot).some((a) => tiles.some((b) => a.x === b.x && a.y === b.y))
   })
 }
+
+export const plantedAt = (save: SaveData, x: number, y: number): Planted | undefined =>
+  save.planted.find((p) => p.x === x && p.y === y)
+
+/** The tree, rock or fish spot standing on a tile. A fished-out spot is still there. */
+export function nodeOn(save: SaveData, x: number, y: number): NodeKind | undefined {
+  const planted = plantedAt(save, x, y)
+  if (planted) return planted.kind
+  const kind = tileAt(x, y)?.node
+  if (kind && CLEARED_NODES.includes(kind) && save.depleted.includes(tileKey(x, y))) return undefined
+  return kind
+}
+
+/** A repaired pier adds a fish spot on open water. */
+const pierSpot = (save: SaveData, x: number, y: number): boolean =>
+  POIS.some((p) => p.spot?.x === x && p.spot.y === y && save.repairedPois.includes(p.id))
+
+const fishSpot = (save: SaveData, x: number, y: number): boolean =>
+  pierSpot(save, x, y) || FISH_NODES.includes(tileAt(x, y)?.node!)
+
+export const canPlant = (save: SaveData, x: number, y: number): boolean =>
+  canPlace(save, x, y) && ['grass', 'sand'].includes(tileAt(x, y)!.terrain)
 
 /** Open dry land with nothing on it. `moving` is the item being relocated, if any. */
 export function canPlace(save: SaveData, x: number, y: number, moving?: Point): boolean {
   const tile = tileAt(x, y)
-  if (!tile || tile.node || tile.prop || tile.terrain.startsWith('water')) return false
-  if (!isUnlocked(new Set(save.plots), x, y)) return false
+  if (!tile || nodeOn(save, x, y) || tile.terrain.startsWith('water')) return false
+  if (!isUnlocked(new Set(save.plots), x, y) || farmlandAt(save, x, y)) return false
   if (siteTiles.some((t) => t.x === x && t.y === y) || poiAt(x, y) || onCabin(save, x, y)) return false
   const other = itemAt(save, x, y)
   return !other || (other.x === moving?.x && other.y === moving?.y)
@@ -356,6 +446,12 @@ export function towerPlots(poi: Point): string[] {
 /** Returns the new save, or null when the action is not allowed. */
 export function applyAction(save: SaveData, action: Action, now: number): SaveData | null {
   switch (action.type) {
+    case 'farm':
+    case 'farmCraft':
+    case 'feed':
+    case 'collectAnimal':
+    case 'herd':
+      return applyFarming(save, action, now)
     case 'gather':
       return { ...save, inventory: addResources(save.inventory, action.batch) }
     case 'avatar':
@@ -410,28 +506,63 @@ export function applyAction(save: SaveData, action: Action, now: number): SaveDa
         inventory: addResources(save.inventory, RECIPES[action.recipe].output),
       }
     }
+    case 'breakNode': {
+      const { x, y } = action
+      if (!isUnlocked(new Set(save.plots), x, y)) return null
+      const key = tileKey(x, y)
+      const planted = plantedAt(save, x, y)
+      const kind = planted?.kind ?? (pierSpot(save, x, y) ? 'tide_pool' : tileAt(x, y)!.node)
+      if (planted ? now < planted.at + CROPS[planted.kind].seconds * 1000 : save.depleted.includes(key)) return null
+      if (!kind || !(CLEARED_NODES.includes(kind) || FISH_NODES.includes(kind))) return null
+      const seed = SEED_DROP[kind]
+      // one or two seeds; pure, so the same harvest always gives the same count
+      const drop: Cost = seed
+        ? { [seed]: 1 + ((x + y + Math.floor(now / 1000)) & 1) }
+        : FISH_NODES.includes(kind) ? { fishFry: 1 } : {}
+      return {
+        ...save,
+        inventory: addResources(save.inventory, drop),
+        planted: planted ? save.planted.filter((p) => p !== planted) : save.planted,
+        depleted: planted ? save.depleted : [...save.depleted, key],
+      }
+    }
+    case 'restock': {
+      const key = tileKey(action.x, action.y)
+      if (!save.depleted.includes(key) || !fishSpot(save, action.x, action.y)) return null
+      const paid = spend(save, { fishFry: 1 })
+      return paid && { ...paid, depleted: paid.depleted.filter((k) => k !== key) }
+    }
+    case 'plant': {
+      const { kind, x, y } = action
+      if (!canPlant(save, x, y)) return null
+      const paid = spend(save, { [CROPS[kind].item]: 1 })
+      return paid && { ...paid, planted: [...paid.planted, { x, y, kind, at: now }] }
+    }
     case 'place': {
       const item = ITEMS[action.item]
       if (item.unique || !canPlace(save, action.x, action.y)) return null
       if (needsBlueprint(action.item) && !save.unlockedBlueprints.includes(action.item)) return null
-      const paid = spend(save, item.cost)
+      // a new well changes how fast crops grow, so their growth so far is banked first
+      const paid = spend(action.item === 'stone_well' ? settleCrops(save, now) : save, item.cost)
       if (!paid) return null
       const key = listFor(action.item)
-      return { ...paid, [key]: [...paid[key], { id: action.item, x: action.x, y: action.y }] }
+      return { ...paid, [key]: [...paid[key], turned({ id: action.item, x: action.x, y: action.y }, action.rot)] }
     }
     case 'move': {
       const item = itemAt(save, action.from.x, action.from.y)
       if (!item || !canPlace(save, action.x, action.y, action.from)) return null
       const key = listFor(item.id)
-      const moved = save[key].map((p) => (p === item ? { ...p, x: action.x, y: action.y } : p))
-      return { ...save, [key]: moved }
+      const moved = save[key].map((p) =>
+        p === item ? turned({ ...p, x: action.x, y: action.y }, action.rot ?? p.rot) : p,
+      )
+      return { ...(item.id === 'stone_well' ? settleCrops(save, now) : save), [key]: moved }
     }
     case 'pickUp': {
       const item = itemAt(save, action.x, action.y)
       if (!item || ITEMS[item.id].unique) return null
       const key = listFor(item.id)
       return {
-        ...save,
+        ...(item.id === 'stone_well' ? settleCrops(save, now) : save),
         [key]: save[key].filter((p) => p !== item),
         inventory: addResources(save.inventory, ITEMS[item.id].cost),
       }
@@ -481,16 +612,17 @@ export function applyAction(save: SaveData, action: Action, now: number): SaveDa
       return paid && { ...paid, cabin: { x: action.x, y: action.y } }
     }
     case 'placeIndoor': {
-      if (!save.cabin || !canFurnish(save, action.item, action.x, action.y)) return null
+      if (!save.cabin || !canFurnish(save, action.item, action.x, action.y, undefined, action.rot)) return null
       const paid = spend(save, CABIN_ITEMS[action.item].cost)
-      const added = { id: action.item, x: action.x, y: action.y }
+      const added = turned<Furnished>({ id: action.item, x: action.x, y: action.y }, action.rot)
       return paid && { ...paid, cabinDecor: [...paid.cabinDecor, added] }
     }
     case 'moveIndoor': {
       const { item, from, x, y } = action
       const found = save.cabinDecor.find((d) => d.id === item && d.x === from.x && d.y === from.y)
-      if (!found || !canFurnish(save, item, x, y, from)) return null
-      return { ...save, cabinDecor: save.cabinDecor.map((d) => (d === found ? { ...d, x, y } : d)) }
+      const rot = action.rot ?? found?.rot ?? 0
+      if (!found || !canFurnish(save, item, x, y, from, rot)) return null
+      return { ...save, cabinDecor: save.cabinDecor.map((d) => (d === found ? turned({ ...d, x, y }, rot) : d)) }
     }
     case 'pickUpIndoor': {
       const found = save.cabinDecor.find((d) => d.id === action.item && d.x === action.x && d.y === action.y)
@@ -516,20 +648,22 @@ const number = (value: unknown, min: number, max: number, fallback: number): num
 const pick = <T extends string>(value: unknown, allowed: string[], fallback: T): T =>
   allowed.includes(value as string) ? (value as T) : fallback
 
+const rotation = (value: unknown): Rotation => ([1, 2, 3].includes(value as number) ? (value as Rotation) : 0)
+
 /** Re-places saved items one by one, so bad or stacked entries drop out. */
 function placeAll(base: SaveData, data: any): SaveData {
   const wanted: any[] = [data.placedStructures, data.placedDecor].flatMap((list) =>
     Array.isArray(list) ? list : [],
   )
   const save: SaveData = { ...base, placedStructures: [], placedDecor: [] }
-  const add = (id: ItemId, x: number, y: number): boolean => {
+  const add = (id: ItemId, x: number, y: number, rot?: unknown): boolean => {
     if (ITEMS[id].unique && save.placedStructures.some((p) => p.id === id)) return false
     if (!canPlace(save, x, y)) return false
-    save[listFor(id)].push({ id, x, y })
+    save[listFor(id)].push(turned({ id, x, y }, rotation(rot)))
     return true
   }
   for (const entry of wanted) {
-    if (!ITEM_IDS.includes(entry?.id) || add(entry.id, entry.x, entry.y)) continue
+    if (!ITEM_IDS.includes(entry?.id) || add(entry.id, entry.x, entry.y, entry.rot)) continue
     // decor placed before a POI took its tile is refunded, not lost
     const id = entry.id as ItemId
     if (!ITEMS[id].unique && (poiAt(entry.x, entry.y) || onCabin(save, entry.x, entry.y))) {
@@ -537,7 +671,7 @@ function placeAll(base: SaveData, data: any): SaveData {
     }
   }
   // every island keeps exactly one of each station, falling back to the nearest free tile
-  for (const id of Object.keys(STATION_SPOTS) as StationId[]) {
+  for (const id of Object.keys(STATION_SPOTS) as FixtureId[]) {
     if (save.placedStructures.some((p) => p.id === id)) continue
     const spot = STATION_SPOTS[id]
     const byDistance = [...tiles].sort(
@@ -617,12 +751,54 @@ export function parseSave(raw: string | null, now: number): SaveData {
   base.lootedPois = known(data.lootedPois, Object.keys(CACHE_LOOT))
   base.repairedPois = known(data.repairedPois, POIS.filter(isStructure).map((poi) => poi.id))
   base.unlockedBlueprints = known(data.unlockedBlueprints, ITEM_IDS.filter(needsBlueprint))
+  // caches opened before farming owe their seeds
+  if (data.version < 3) {
+    for (const id of base.lootedPois) {
+      const { carrot, potato, pumpkinSeeds, melonSeeds } = CACHE_LOOT[id].loot
+      base.inventory = addResources(base.inventory, { carrot, potato, pumpkinSeeds, melonSeeds })
+    }
+  }
 
   // Step 3 stored single tiles in `unlocked`; those are ignored, "2,3" there is not plot 2,3
   if (Array.isArray(data.plots)) {
     base.plots = [...new Set<string>(data.plots)].filter(isPlot)
   }
   if (base.lighthouse && !base.plots.includes(LIGHTHOUSE_PLOT)) base.plots.push(LIGHTHOUSE_PLOT)
+  // felled and planted land decides what can be placed, so it is read before anything placed
+  if (Array.isArray(data.depleted)) {
+    base.depleted = [...new Set<string>(data.depleted)].filter((key) => /^\d{1,2},\d{1,2}$/.test(key))
+  }
+  for (const p of Array.isArray(data.planted) ? data.planted : []) {
+    if (!Object.hasOwn(CROPS, p?.kind) || !tileAt(p.x, p.y) || plantedAt(base, p.x, p.y)) continue
+    base.planted.push({ x: p.x, y: p.y, kind: p.kind, at: number(p.at, 0, now, now) })
+  }
+  // tilled soil cannot be built on, so it too is read first
+  for (const f of Array.isArray(data.farmlandTiles) ? data.farmlandTiles : []) {
+    if (!tileAt(f?.x, f?.y) || isGrassTile(f.x, f.y) && !base.depleted.includes(tileKey(f.x, f.y))) continue
+    if (farmlandAt(base, f.x, f.y)) continue
+    base.farmlandTiles.push({ x: f.x, y: f.y, wetUntil: number(f.wetUntil, 0, now + 3_600_000, 0) })
+  }
+  for (const c of Array.isArray(data.plantedCrops) ? data.plantedCrops : []) {
+    if (!FARM_CROP_IDS.includes(c?.kind) || !farmlandAt(base, c.x, c.y)) continue
+    if (base.plantedCrops.some((other) => other.x === c.x && other.y === c.y)) continue
+    const seconds = FARM_CROPS[c.kind as keyof typeof FARM_CROPS].seconds
+    base.plantedCrops.push({ x: c.x, y: c.y, kind: c.kind, grown: number(c.grown, 0, seconds, 0), since: number(c.since, 0, now, now) })
+  }
+  for (const [id, a] of Object.entries<any>(data.animals ?? {})) {
+    if (!ANIMAL_KINDS.includes(a?.kind) || !tileAt(a.x, a.y)) continue
+    const time = (value: unknown) => number(value, 0, now + 3_600_000, 0)
+    base.animals[id] = {
+      kind: a.kind,
+      x: a.x,
+      y: a.y,
+      born: time(a.born),
+      love: time(a.love),
+      breed: time(a.breed),
+      happy: time(a.happy),
+      since: time(a.since),
+      held: Math.floor(number(a.held, 0, 100, 0)),
+    }
+  }
   // the cabin goes first: it is the big investment, so anything under it gives way
   const { x, y } = data.cabin ?? {}
   const open = { ...base, placedStructures: [] }
@@ -630,8 +806,9 @@ export function parseSave(raw: string | null, now: number): SaveData {
 
   const save = placeAll(base, data)
   for (const entry of save.cabin && Array.isArray(data.cabinDecor) ? data.cabinDecor : []) {
-    if (CABIN_ITEM_IDS.includes(entry?.id) && canFurnish(save, entry.id, entry.x, entry.y)) {
-      save.cabinDecor = [...save.cabinDecor, { id: entry.id, x: entry.x, y: entry.y }]
+    if (CABIN_ITEM_IDS.includes(entry?.id) && canFurnish(save, entry.id, entry.x, entry.y, undefined, rotation(entry.rot))) {
+      const kept = turned<Furnished>({ id: entry.id, x: entry.x, y: entry.y }, rotation(entry.rot))
+      save.cabinDecor = [...save.cabinDecor, kept]
     }
   }
   return save

@@ -1,4 +1,6 @@
+import { animals } from './animals.ts'
 import { avatarsFemale, avatarsMale, hats } from './avatars.ts'
+import { farm, farmIcons, farmStructures } from './farm.ts'
 import { helpers } from './helpers.ts'
 import { cabinExterior, cabinIcons, indoorDecor } from './indoorDecor.ts'
 import { landmarks } from './landmarks.ts'
@@ -14,11 +16,13 @@ export const spriteSheets = {
   helpers,
   landmarks: { ...landmarks, ...cabinExterior },
   indoor: indoorDecor,
-  structures: { ...structures, ...blueprintSprites },
+  structures: { ...structures, ...blueprintSprites, ...farmStructures },
+  farm,
+  animals,
   pois: poiSprites,
   avatarsMale,
   avatarsFemale,
   hats,
-  uiIcons: { ...uiIcons, ...cabinIcons },
+  uiIcons: { ...uiIcons, ...cabinIcons, ...farmIcons },
   uiFrames,
 }

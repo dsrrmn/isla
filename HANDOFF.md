@@ -1,21 +1,24 @@
 # HANDOFF.md
 
-## Status: Expansion Step C complete (2026-12-14), not yet run against real Supabase
+## Status: Expansion Step E complete (2026-12-14), not yet run against real Supabase
 
 The world is a 64x64 archipelago (256 plots) with translucent mist fog, viewport culling, 2x-4x zoom and a
 minimap. Step B added 14 lootable caches, 9 repairable structures, 3 blueprint decor items and a
 cut-off southern islet (GAMEPLAY.md 4c). Step C added the craftable Island Cabin, its interior and
-17 indoor items (GAMEPLAY.md 4d). Two private accounts share one island.
+17 indoor items (GAMEPLAY.md 4d). Step D added a phone-landscape layout, 4-way rotation, a movable
+signboard and Harvest Chest, and finite, replantable resources (GAMEPLAY.md 4e). Step E added crop
+farming, five crops, wild grass, cows, chickens, pigs, fence gates and the Stone Well (GAMEPLAY.md
+4f, 4g). Two private accounts share one island.
 
 ## Upgrading an existing database
 
-**In the SQL Editor run all of `001_init.sql`, then all of `002_world_and_cabin.sql`, then reload both
-devices.** A database already on Step B only needs 002. The UUID quotes in 001 may stay empty.
+**In the SQL Editor run all of `001_init.sql`, `002_world_and_cabin.sql`, `003_resources.sql` and
+`004_farming.sql`, in that order, then reload both devices.** 001 changed in Step E (two new items,
+new cache loot). The UUID quotes in 001 may stay empty.
 
-**Always run them as a pair.** 001 replaces `isla_state` and `isla_can_place`, which 002 extends, so
-running 001 alone afterwards takes the cabin away from the game until 002 runs again (nothing is
-lost). Until both have run, the game stops at a message asking for them. Update both devices
-together.
+**Always run all four.** Each later file redefines functions of the earlier ones. Until 004 has run,
+the game stops at a message asking for them. Update both devices together. Caches already opened are
+paid their new seeds and crops once.
 
 001 upgrades older islands once: decor standing where a POI now is gets removed and refunded, a
 station there moves back towards its starting spot, and a pre-Step A island moves to the 64x64
@@ -30,7 +33,8 @@ centre.
   type only the username.
 - [ ] **3. Run the migrations with your UUIDs.** Copy each user's UID. Paste all of
   `supabase/migrations/001_init.sql` into the SQL Editor, put the UIDs between the two empty quotes
-  in the SEED block at the bottom, and press Run. Then run `002_world_and_cabin.sql` the same way.
+  in the SEED block at the bottom, and press Run. Then run `002_world_and_cabin.sql`,
+  `003_resources.sql` and `004_farming.sql` the same way.
 - [ ] **4. Deploy to Vercel.** Run `npx vercel`, or push to a private GitHub repo and import it
   (framework Vite, build `npm run build`, output `dist`). Under Settings > Environment Variables
   add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (values as in your `.env`, never a secret or
@@ -87,6 +91,12 @@ or fully covered window counts as away. To test the geode, run
 | `src/game/state/together.ts` | Presence, broadcast, heartbeat, geode timer |
 | `supabase/migrations/001_init.sql` | Tables, RLS, RPCs, realtime, seed |
 | `supabase/migrations/002_world_and_cabin.sql` | Cabin columns, `island_cabin_decor`, three RPCs |
+| `supabase/migrations/003_resources.sql` | `depleted`, `planted`, `rot`; `break_node`, `plant_crop`, `restock_spot` |
+| `supabase/migrations/004_farming.sql` | `farmland`, `crops`, `animals`; farm and animal RPCs |
+| `src/game/config/farming.ts` | Crops, recipes, animals, timings, wild spots, grass pattern. Tune here |
+| `src/game/state/farm.ts`, `held.ts` | Farming and animal rules (pure); what this device holds |
+| `src/game/engine/animalAI.ts` | Wandering, following, gates. No DOM |
+| `src/assets/sprites/animals.ts`, `farm.ts` | Animal, crop, soil, well, gate and farm icon sprites |
 | `src/game/config/cabinLayout.ts`, `engine/drawCabin.ts` | The room grid and how it is drawn |
 | `src/assets/sprites/indoorDecor.ts` | Cabin exterior and the indoor catalog |
 | `src/game/state/scene.ts` | Which scene this device shows |
@@ -129,7 +139,18 @@ or fully covered window counts as away. To test the geode, run
   there is no clear way.
 - **Cabin:** state is `cabin` (top-left tile or null) and `cabinDecor`. Its doorstep stays clear.
   The scene is not saved: a reload starts outdoors. Helpers keep working while you are inside.
-- **Stations:** two queue slots each, 30s per batch. Movable, never removable.
+- **Stations:** two queue slots each, 30s per batch. Movable, never removable. The signboard and
+  Harvest Chest are station rows too; helpers read the chest's tile on every trip.
+- **Finite nodes:** state is `depleted` (tile keys) and `planted`. Palms, pines, bamboo, rocks and
+  iron caves clear to open land; tide pools and reefs stay as quiet water. They are shared by both
+  players. Berry bushes, clay, obsidian, crystal and craters still respawn, per player.
+- **shortcut:** only a node's end is saved. A half-harvested tree or half-fished pool is full again
+  after a reload. Save per-hit damage if that gets abused.
+- **Casting:** open water beside land, or an emptied spot: a quarter fish per swing, no limit.
+- **Rotation:** `rot` 0..3 (S, W, N, E), left out when 0. Only indoor 2x1 items change footprint;
+  every outdoor item is one tile. East mirrors the west art.
+- **Short landscape** (height <= 540px): canvas plus a right-hand rail; the tab panel is a drawer
+  that closes when a placement starts.
 - **Decor:** paid on placing, refunded on pick-up, free to move. Cozy Score sums placed points.
 - **Helpers:** loot comes only from timestamps. Lv.1-5 rates are 30, 41, 55, 74, 100 wood/hr and
   25, 34, 46, 62, 84 stone/hr.
@@ -156,16 +177,21 @@ or fully covered window counts as away. To test the geode, run
 - **Geode:** the server picks the tile, four minutes apart, and pays 30 stone and 3 Heart Gems
   once both players have reached it within 10s (2s network grace).
 - Upgrades carry the level you saw, so two players pressing at once pay once.
-- Each player has their own nodes: your partner's harvest shakes a node on your screen but does
-  not deplete it.
+- Finite nodes (4e) are shared: felled, mined, planted and fished-out tiles are stored on the island.
+  The other nodes and half-done harvests are per player: your partner's swing only shakes them.
 - **Free-plan quota (rough, unmeasured):** 2 million Realtime messages a month covers somewhere
   around 40 to 100 hours of two-player play, assuming each delivery counts once. Check the usage
   page after the first sessions; `POSE_MS` in `together.ts` is the knob.
 - Known nit: a station's progress bar assumes the batch speed of *now*, so it can read low or high
   if your partner arrives or leaves mid-batch. The claim time itself is right.
 - Prices, POIs and the map exist twice, in TypeScript and in `isla_config()`; the cabin's in
-  `isla_cabin_config()`. `npm test` compares them. Change both.
-- `isla_state` and `isla_can_place` are written out in 001 and again, extended, in 002. Change both.
+  `isla_cabin_config()`, the finite resources' in `isla_resource_config()` (003). `npm test` compares
+  them. Change both.
+- 004 holds the live copy of `isla_state`, `isla_can_place` and `heartbeat`; 003 that of
+  `isla_can_furnish` and the four decor RPCs. Earlier files carry older versions, so edit the latest.
+  Farming numbers are in `isla_farming_config()` (004), compared by `npm test`.
+- Farming trusts the client for where an animal stands (feeding, herding, so breeding too), like
+  gathering. It checks ownership, costs, timers and open dry land.
 
 ## Conventions to keep
 
@@ -177,7 +203,12 @@ or fully covered window counts as away. To test the geode, run
 
 ## Verified
 
-- `npm run build` (no warnings) and `npm test` (47 tests, including that all land, node and POI can
+- Step E: `npm run build`, `npm test` (63). The online adapter turns a PGlite island state into a
+  save correctly (fake client, not Supabase). 001-004 on PGlite with Supabase stand-ins, over a Step D
+  state and re-run in order; every new RPC, the privileges, and the grass pattern tile by tile against
+  TypeScript. Headless Chromium, offline: cut grass, till, sow, water, compost, harvest, lure, feed,
+  breed, collect; 1280x800, 390x844 and 812x375; no console errors.
+- `npm run build` (no warnings) and `npm test` (53 tests, including that all land, node and POI can
   be reached on foot).
 - Step C on PGlite with stand-ins for Supabase auth: 002 over a live 001 (twice), the order
   001, 002, 001, 002, the three cabin RPCs, footprint rules, RLS, privileges and the publication.
@@ -200,16 +231,43 @@ or fully covered window counts as away. To test the geode, run
   external image or audio URL, no sign-up call. The one third-party request besides Supabase is
   Google Fonts.
 
+- Step D: `npm run build`, `npm test` (53). 001, 002, 003 on PGlite with Supabase stand-ins, over a
+  live Step C island and re-run in order. Headless Chromium, offline: 812x375 drawer, rotate,
+  move chest, fell and replant, turn to 375x812; 1920x1080 cabin with turned furniture.
+
 ## Not verified
 
+- Step E: farming and animals against real Supabase or with two players at once; frame rate with a
+  large herd or many fields on a phone; whether crop times, drop rates and follow speed feel right.
 - **Anything against real Supabase** or a real Vercel deployment.
 - Two players looting, repairing or furnishing at once (the RPCs lock the island row, untested live).
 - Cabin presence with two players: the partner badge, seeing each other indoors, live furniture.
 - The radio by ear.
-- Real phones: Add to Home Screen, safe areas, background tabs, frame rate at night, sound.
+- Real phones: Add to Home Screen, landscape layout and safe areas on a notched screen, background
+  tabs, frame rate at night, sound.
+- Step D: two players breaking or planting the same tile at once, the online storage adapter against
+  a real server, and a change of pixel ratio alone (the `matchMedia` path). Restock Bait is not built.
 - Whether the prices, the gather cap, the critical window and the light levels feel right.
 
 ## Choices made where the docs were silent or disagreed
+
+- Step D: rocks and iron caves take 10 swings (10 stone at Lv.1) and the Crab Miner costs 30 wood
+  and no stone, so finite stone cannot strand a fresh island.
+- Step D: "Bamboo" drops are still wood (there is no bamboo resource). Emptying a fish spot drops
+  one Fish Fry; there is no separate Restock Bait.
+- Step D: outdoor items stayed one tile.
+- Step E: "Fertilizer" is Rich Compost. Hoe and Watering Can are one-time Workbench crafts from wood
+  and planks, so finite stone is not at risk; they are stored with the resources.
+- Step E: the held item and the can's water are per device; a reload refills the can.
+- Step E: `plantedNodes` is the existing `planted` field. Animals are saved only once touched; wild
+  ones come from a fixed table. Produce stays on the animal; there are no Coop or Barn collectors.
+- Step E: each device moves its own animals; the partner sees where they come to rest, not the walk.
+- Step E: wild grass is a map pattern, not a node: you walk through it and it does not regrow.
+- Step E: holding the Hoe, a tap on open grass or highland tills it, even if you only meant to walk,
+  and tilled soil cannot be built on until you till it back. Tap your islander for emotes.
+- Step E: a Fence Gate swings for your own islander and followers, not on screen for your partner.
+- Step D: a sapling grows into a palm (10 min), a shoot into a bamboo clump (5 min). A planted crop
+  cannot be dug up.
 
 - Ocean plots are sold like any other, so buying the way to an islet can mean buying sea.
 - Plot prices, hire, upgrade and item prices are invented; see `economy.ts`.
@@ -238,7 +296,7 @@ or fully covered window counts as away. To test the geode, run
   resources, tool tiers and landmarks.
 - Resources of their own for berries, clay, iron, coral, obsidian, crystals and starlight.
 - Faster drawing for a very large owned view (cache the ground to a canvas) if phones need it.
-- Node depletion is not stored or shared, and avatar position resets on reload.
+- Damage on a half-harvested node is not stored, and avatar position resets on reload.
 - A ping off the partner's screen has no edge marker. The canvas has no keyboard controls.
 
 ## Local tooling

@@ -9,6 +9,7 @@ import {
   ITEM_IDS,
   LIGHTHOUSE_STAGES,
   needsBlueprint,
+  RESOURCES,
   TOOLS,
   type ToolId,
 } from '../../game/config/economy.ts'
@@ -73,7 +74,12 @@ function IslandTab() {
     ['Caches opened', `${save.lootedPois.length} / ${Object.keys(CACHE_LOOT).length}`],
     ['Ruins repaired', `${save.repairedPois.length} / ${POIS.filter(isStructure).length}`],
     ['Blueprints found', `${save.unlockedBlueprints.length} / ${ITEM_IDS.filter(needsBlueprint).length}`],
+    ['Fields tilled', save.farmlandTiles.length],
   ]
+  // farm goods are listed once you have some
+  for (const { key, label } of RESOURCES.slice(RESOURCES.findIndex((r) => r.key === 'wheat'))) {
+    if (save.inventory[key]) stats.push([label, save.inventory[key]])
+  }
   if (save.shared) stats.push(['Heart Gems', save.inventory.heartGems])
   return (
     <dl className="m-0" data-stats>

@@ -4,6 +4,8 @@ import * as sfx from '../../audio/sfx.ts'
 import {
   CABIN_ITEMS,
   CACHE_LOOT,
+  CROPS,
+  isExhaustible,
   ITEMS,
   NODE_DROP,
   plotCost,
@@ -12,17 +14,25 @@ import {
   type ItemId,
   type StationId,
 } from '../../game/config/economy.ts'
+import { ANIMALS, CAN_CHARGES } from '../../game/config/farming.ts'
+import { farmAction, isBaby } from '../../game/state/farm.ts'
+import { getHeld, heldNow, setHeld } from '../../game/state/held.ts'
 import { plotName, poiById, type NodeKind, type Point } from '../../game/config/mapLayout.ts'
 import { createEngine, type TapTarget } from '../../game/engine/canvasRenderer.ts'
 import type { WorldEvent } from '../../game/engine/world.ts'
 import {
   cabinItemAt,
+  cabinSize,
   canAfford,
   canFurnish,
   canPlace,
   canPlaceCabin,
+  canPlant,
   isStructure,
   itemAt,
+  nextRotation,
+  type Action,
+  type Rotation,
 } from '../../game/state/rules.ts'
 import { getScene, subscribeScene } from '../../game/state/scene.ts'
 import {
@@ -33,6 +43,7 @@ import {
   useIslaStore,
 } from '../../game/state/useIslaStore.ts'
 import { CoopOverlay } from './CoopOverlay.tsx'
+import { HoldSlot } from './HoldSlot.tsx'
 import { Minimap } from './Minimap.tsx'
 import { BlueprintModal, RepairModal } from '../modals/PoiModal.tsx'
 import { SignboardModal } from '../modals/SignboardModal.tsx'
@@ -52,6 +63,7 @@ const SOUNDS: Record<NodeKind, () => void> = {
   crystal: sfx.sfxMine,
   starlight_crater: sfx.sfxMine,
   coral_reef: sfx.sfxSplash,
+  shore: sfx.sfxSplash,
 }
 const POPOVER_WIDTH = 208
 
@@ -59,14 +71,16 @@ type Engine = ReturnType<typeof createEngine>
 type PlotTarget = Extract<TapTarget, { type: 'plot' }>
 type SelfTarget = Extract<TapTarget, { type: 'self' }>
 
-async function collect(engine: Engine): Promise<void> {
+/** Runs an action and floats whatever it paid out above `at` (the chest by default). */
+async function reward(engine: Engine, action: Action, at?: Point): Promise<void> {
   const before = getIslaState().inventory
-  if (!(await dispatch({ type: 'collect' }))) return
+  if (!(await dispatch(action))) return
   const after = getIslaState().inventory
   const gained: Cost = Object.fromEntries(
-    RESOURCES.map(({ key }) => [key, after[key] - before[key]]).filter(([, n]) => n),
+    RESOURCES.map(({ key }) => [key, after[key] - before[key]]).filter(([, n]) => Number(n) > 0),
   )
-  engine.loot(gained)
+  if (!Object.keys(gained).length) return
+  engine.loot(gained, at)
   sfx.sfxCoin()
 }
 
@@ -79,6 +93,41 @@ async function open(engine: Engine, id: string): Promise<ItemId | null> {
   engine.loot(loot, poi)
   sfx.sfxCoin()
   return blueprint ?? null
+}
+
+/** Does whatever the thing in hand does to this tile. */
+async function chore(engine: Engine, x: number, y: number): Promise<void> {
+  const save = getIslaState()
+  const todo = farmAction(save, heldNow(save.inventory), x, y, Date.now())
+  if (!todo) return
+  if (todo.type === 'refill') {
+    setHeld({ water: CAN_CHARGES })
+    return sfx.sfxSplash()
+  }
+  if (todo.op === 'harvest' || todo.op === 'cutGrass') return reward(engine, todo, { x, y })
+  if (todo.op === 'water' && !getHeld().water) return
+  if (!(await dispatch(todo))) return
+  if (todo.op === 'water') {
+    setHeld({ water: getHeld().water - 1 })
+    sfx.sfxSplash()
+  } else if (todo.op === 'fertilize') {
+    engine.sparkle({ x, y })
+    sfx.sfxCoin()
+  } else if (todo.op === 'sow') sfx.sfxChop()
+  else sfx.sfxMine()
+}
+
+/** Feeds the animal walked up to, or takes what it has to give. */
+async function tend(engine: Engine, id: string): Promise<void> {
+  const animal = engine.animal(id)
+  if (!animal) return
+  const held = heldNow(getIslaState().inventory)
+  const at = { x: Math.round(animal.x), y: Math.round(animal.y) }
+  const food = ANIMALS[animal.kind].foods.find((f) => f === held)
+  const now = Date.now()
+  if (food && !isBaby(animal.record, now) && animal.record.love <= now) {
+    if (await dispatch({ type: 'feed', id, food, ...at })) sfx.sfxCoin()
+  } else await reward(engine, { type: 'collectAnimal', id }, at)
 }
 
 /** Confirmation bubble next to the tapped fog plot. */
@@ -154,6 +203,49 @@ export function IslandStage({
   const pickedItem = picked && !inside ? itemAt(save, picked.x, picked.y) : undefined
   const pickedFurniture = picked && inside ? cabinItemAt(save, picked.x, picked.y) : undefined
 
+  // what the Rotate button would turn: the picked item, else the one being placed or moved
+  const spinning = picked
+    ? !!pickedItem || (!!pickedFurniture && CABIN_ITEMS[pickedFurniture.id].layer === 'floor')
+    : mode?.type === 'place' ||
+      mode?.type === 'move' ||
+      ((mode?.type === 'placeIndoor' || mode?.type === 'moveIndoor') && CABIN_ITEMS[mode.item].layer === 'floor')
+
+  async function rotate(): Promise<void> {
+    if (!spinning) return
+    if (picked && pickedItem) {
+      const rot = nextRotation(pickedItem.rot)
+      await dispatch({ type: 'move', from: picked, x: pickedItem.x, y: pickedItem.y, rot })
+    } else if (picked && pickedFurniture) {
+      const { id, x, y } = pickedFurniture
+      // skip the quarter turns that would not fit here
+      let rot: Rotation = pickedFurniture.rot ?? 0
+      for (let i = 0; i < 3; i++) {
+        rot = nextRotation(rot)
+        if (!canFurnish(save, id, x, y, { x, y }, rot)) continue
+        await dispatch({ type: 'moveIndoor', item: id, from: { x, y }, x, y, rot })
+        break
+      }
+    } else if (
+      mode?.type === 'place' ||
+      mode?.type === 'move' ||
+      mode?.type === 'placeIndoor' ||
+      mode?.type === 'moveIndoor'
+    ) {
+      onMode({ ...mode, rot: nextRotation(mode.rot) })
+    }
+  }
+  const rotateRef = useRef(rotate)
+  rotateRef.current = rotate
+  useEffect(() => {
+    function onKey(e: KeyboardEvent): void {
+      if (e.key.toLowerCase() !== 'r' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
+      if ((e.target as Element).closest?.('input, textarea, dialog')) return
+      void rotateRef.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
   const closeWheel = useCallback(() => setSelf(null), [])
   const getEngine = useCallback(() => engineRef.current, [])
 
@@ -168,8 +260,8 @@ export function IslandStage({
       return
     }
     if (mode?.type === 'moveIndoor') {
-      const { item, from } = mode
-      if (await dispatch({ type: 'moveIndoor', item, from, x, y })) onMode({ type: 'editIndoor' })
+      const { item, from, rot = 0 } = mode
+      if (await dispatch({ type: 'moveIndoor', item, from, x, y, rot })) onMode({ type: 'editIndoor' })
       return
     }
     if (mode?.type === 'editIndoor') return setPicked(cabinItemAt(current, x, y) ? { x, y } : null)
@@ -178,16 +270,20 @@ export function IslandStage({
       const there = cabinItemAt(current, x, y)
       if (there && CABIN_ITEMS[there.id].layer === CABIN_ITEMS[mode.item].layer) return setPicked({ x, y })
       setPicked(null)
-      await dispatch({ type: 'placeIndoor', item: mode.item, x, y })
+      await dispatch({ type: 'placeIndoor', item: mode.item, x, y, rot: mode.rot })
       return
     }
     if (mode?.type === 'move') {
-      if (await dispatch({ type: 'move', from: mode.from, x, y })) onMode({ type: 'edit' })
+      if (await dispatch({ type: 'move', from: mode.from, x, y, rot: mode.rot ?? 0 })) onMode({ type: 'edit' })
+      return
+    }
+    if (mode?.type === 'plant') {
+      if (await dispatch({ type: 'plant', kind: mode.kind, x, y })) sfx.sfxChop()
       return
     }
     if (itemAt(current, x, y)) return setPicked({ x, y })
     setPicked(null)
-    if (mode?.type === 'place') await dispatch({ type: 'place', item: mode.item, x, y })
+    if (mode?.type === 'place') await dispatch({ type: 'place', item: mode.item, x, y, rot: mode.rot })
   }
   // the engine is created once, so it reaches the latest handler through a ref
   const arrangeRef = useRef(arrange)
@@ -200,12 +296,24 @@ export function IslandStage({
         if (event.crit) sfx.sfxCrit()
         gather(NODE_DROP[event.node.kind], event.amount)
       } else if (event.type === 'break') {
-        void flush()
+        const { x, y, kind } = event.node
+        if (isExhaustible(kind)) void reward(engine, { type: 'breakNode', x, y }, { x, y })
+        else void flush()
+      } else if (event.type === 'herded') {
+        void dispatch({ type: 'herd', moves: event.moves })
       } else if (event.type === 'arrive') {
-        if (event.target === 'geode') {
+        if (event.target.startsWith('chore:')) {
+          const [x, y] = event.target.slice(6).split(',').map(Number)
+          void chore(engine, x, y)
+        } else if (event.target.startsWith('animal:')) void tend(engine, event.target.slice(7))
+        else if (event.target === 'geode') {
           const geode = getIslaState().shared?.event
           if (geode) void dispatch({ type: 'geodeTap', id: geode.id })
-        } else if (event.target === 'chest') void collect(engine)
+        } else if (event.target === 'chest') void reward(engine, { type: 'collect' })
+        else if (event.target.startsWith('restock:')) {
+          const [x, y] = event.target.slice(8).split(',').map(Number)
+          void dispatch({ type: 'restock', x, y }).then((ok) => ok && sfx.sfxSplash())
+        }
         else if (event.target === 'sign') setSignOpen(true)
         else if (event.target.startsWith('poi:')) {
           const poi = poiById(event.target.slice(4))!
@@ -240,8 +348,10 @@ export function IslandStage({
     if (!engine) return
     if (!mode) return engine.setPlacement(null)
     const furniture = picked && inside ? cabinItemAt(save, picked.x, picked.y) : undefined
-    const box = (at: Point, id: keyof typeof CABIN_ITEMS) => ({ ...at, w: CABIN_ITEMS[id].w, h: CABIN_ITEMS[id].h })
+    const box = (at: Point, id: keyof typeof CABIN_ITEMS, rot?: Rotation) => ({ x: at.x, y: at.y, ...cabinSize(id, rot) })
     switch (mode.type) {
+      case 'plant':
+        return engine.setPlacement({ valid: (x, y) => canPlant(save, x, y) })
       case 'cabin':
         return engine.setPlacement({
           w: 2,
@@ -252,17 +362,17 @@ export function IslandStage({
       case 'placeIndoor':
       case 'moveIndoor': {
         const from = mode.type === 'moveIndoor' ? mode.from : undefined
-        const { w, h } = CABIN_ITEMS[mode.item]
+        const rot = mode.rot ?? 0
+        const old = from && cabinItemAt(save, from.x, from.y)
         return engine.setPlacement({
-          w,
-          h,
-          highlight: from ? box(from, mode.item) : furniture && box(furniture, furniture.id),
-          valid: (x, y) => canFurnish(save, mode.item, x, y, from),
+          ...cabinSize(mode.item, rot),
+          highlight: from ? box(from, mode.item, old?.rot) : furniture && box(furniture, furniture.id, furniture.rot),
+          valid: (x, y) => canFurnish(save, mode.item, x, y, from, rot),
         })
       }
       case 'editIndoor':
         return engine.setPlacement({
-          highlight: furniture && box(furniture, furniture.id),
+          highlight: furniture && box(furniture, furniture.id, furniture.rot),
           valid: (x, y) => !!cabinItemAt(save, x, y),
         })
       default:
@@ -287,11 +397,16 @@ export function IslandStage({
           ? `Tap a marked tile: ${CABIN_ITEMS[mode.item].name}`
           : mode?.type === 'cabin'
             ? 'Tap a marked spot for the cabin'
-            : moving
+            : mode?.type === 'plant'
+              ? `Tap open grass or sand: ${CROPS[mode.kind].name}`
+              : moving
               ? `Tap a new spot: ${ITEMS[moving.id].name}`
               : mode?.type === 'moveIndoor'
                 ? `Tap a new spot: ${CABIN_ITEMS[mode.item].name}`
                 : 'Tap something to move it'
+
+  // outdoor art only turns once it is placed, so the banner shows what Rotate did
+  const facing = !picked && (mode?.type === 'place' || mode?.type === 'move') ? `, facing ${'SWNE'[mode.rot ?? 0]}` : ''
 
   return (
     <main className="min-h-0 min-w-0 [grid-area:stage] desk:p-3">
@@ -336,6 +451,7 @@ export function IslandStage({
             />
           )}
           <CoopOverlay self={self} onClose={closeWheel} />
+          {!mode && !inside && <HoldSlot />}
           {/* the placement banner uses the same corner */}
           {!mode && !inside && <Minimap engine={getEngine} />}
           {mode && (
@@ -343,10 +459,21 @@ export function IslandStage({
               className="frame frame-panel absolute right-1 bottom-1 left-1 flex flex-wrap items-center justify-end gap-1.5 text-xs text-ink"
               data-mode={mode.type}
             >
-              <span className="mr-auto px-1">{hint}</span>
+              <span className="mr-auto px-1">
+                {hint}
+                {facing}
+              </span>
+              {spinning && (
+                <PixelButton className="flex items-center gap-1" onClick={() => void rotate()} aria-keyshortcuts="r">
+                  <img className="pixelated" src={getAtlas().uiIcons.icon_rotate.url} width={16} height={16} alt="" />
+                  Rotate
+                </PixelButton>
+              )}
               {picked && pickedItem && (
                 <>
-                  <PixelButton onClick={() => onMode({ type: 'move', from: picked })}>Move</PixelButton>
+                  <PixelButton onClick={() => onMode({ type: 'move', from: picked, rot: pickedItem.rot })}>
+                    Move
+                  </PixelButton>
                   {!ITEMS[pickedItem.id].unique && (
                     <PixelButton
                       onClick={async () => {
@@ -362,8 +489,8 @@ export function IslandStage({
                 <>
                   <PixelButton
                     onClick={() => {
-                      const { id, x, y } = pickedFurniture
-                      onMode({ type: 'moveIndoor', item: id, from: { x, y } })
+                      const { id, x, y, rot } = pickedFurniture
+                      onMode({ type: 'moveIndoor', item: id, from: { x, y }, rot })
                     }}
                   >
                     Move

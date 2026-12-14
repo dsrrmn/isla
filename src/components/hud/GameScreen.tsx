@@ -13,14 +13,21 @@ export function GameScreen() {
   // a placement never survives walking through the door
   const scene = useSyncExternalStore(subscribeScene, getScene)
   useEffect(() => setMode(null), [scene])
+  // short landscape only: the panel is a drawer over the canvas (index.css)
+  const [drawer, setDrawer] = useState(false)
+  // placing needs the canvas, so picking something closes the drawer
+  useEffect(() => {
+    if (mode) setDrawer(false)
+  }, [mode])
   return (
-    <div className="game">
+    <div className="game" data-drawer={drawer || undefined}>
       <TopBar />
       <IslandStage mode={mode} onMode={setMode} />
       <TabPanel tab={tab} mode={mode} onMode={setMode} />
       <Dock
         tab={tab}
         onSelect={(next) => {
+          setDrawer(next !== tab || !drawer)
           setTab(next)
           if (next !== 'Build') setMode(null)
         }}

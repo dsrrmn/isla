@@ -1,11 +1,14 @@
 /** requestAnimationFrame loop: owns the World, draws it and turns its events into effects. */
 import type { Atlas } from '../../assets/atlas.ts'
+import type { BakedSprite } from '../../assets/spriteBaker.ts'
 import { PALETTE } from '../../assets/palette.ts'
 import type { AvatarBody, AvatarTint, hats } from '../../assets/sprites/avatars.ts'
 import { isRadioOn, sfxCoopSpawn, sfxCrit, stopRadio, toggleRadio } from '../../audio/sfx.ts'
 import { ROOM_H, ROOM_W } from '../config/cabinLayout.ts'
 import {
   CABIN_ITEMS,
+  CLEARED_NODES,
+  FISH_NODES,
   GEODE_REWARD,
   HELPER_IDS,
   ITEMS,
@@ -14,9 +17,14 @@ import {
   NODE_TOOL,
   RESOURCES,
   type Cost,
+  type Resource,
   type HelperId,
   type ItemId,
 } from '../config/economy.ts'
+import { ANIMALS } from '../config/farming.ts'
+import { cropStage, hasGrass, isBaby, nearWater, produce, type Farmland } from '../state/farm.ts'
+import { getHeld, heldNow } from '../state/held.ts'
+import type { AnimalActor } from './animalAI.ts'
 import {
   GRID,
   type Terrain,
@@ -33,11 +41,13 @@ import {
   type Point,
 } from '../config/mapLayout.ts'
 import {
+  cabinSize,
   canUnlockPlot,
   chestLoot,
   doorstep,
   placedItems,
   type Placed,
+  type Rotation,
   type SaveData,
 } from '../state/rules.ts'
 import { getScene, setScene, type Scene } from '../state/scene.ts'
@@ -52,6 +62,7 @@ import {
   WALK_SPEED,
   World,
   fogField,
+  isMature,
   ringAligned,
   ringRadius,
   type NodeState,
@@ -97,7 +108,6 @@ const MAP = GRID * TILE
 const MIN_ZOOM = 2
 const MAX_ZOOM = 4
 const WHEEL_STEP = 50
-const props = tiles.filter((t) => t.prop)
 const PLOT_PX = PLOT * TILE
 const FLASH_TIME = 2 / 12 // two frames at 12fps
 const SHAKE_TIME = 0.25
@@ -123,6 +133,7 @@ const HELPER_ART: Record<HelperId, ['timber_spirit_0', 'timber_spirit_1'] | ['cr
 }
 
 const PARTICLES: Record<NodeKind, string[]> = {
+  shore: [PALETTE.T, PALETTE.U, PALETTE.W],
   berry_bush: [PALETTE.G, PALETTE.C, PALETTE.P],
   pine: [PALETTE.B, PALETTE.F, PALETTE.G],
   clay_bank: [PALETTE.D, PALETTE.B, PALETTE.S],
@@ -138,6 +149,7 @@ const PARTICLES: Record<NodeKind, string[]> = {
 }
 const GOLD = [PALETTE.Y, PALETTE.W, PALETTE.Y]
 const POPUP_COLOR: Record<NodeKind, string> = {
+  shore: PALETTE.T,
   berry_bush: PALETTE.L,
   pine: PALETTE.S,
   clay_bank: PALETTE.M,
@@ -203,6 +215,9 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
   const world = new World()
   const lighting = createLighting(ctx)
   let save = getState()
+  /** standing wild grass and always-wet fields, worked out when the save changes */
+  let tufts: Point[] = []
+  let watered = new Set<Farmland>()
   let helpers: HelperActor[] = []
   let buyable = new Set<string>()
   let placement: Placement | null = null
@@ -469,7 +484,8 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
       return
     }
     const busyTile =
-      tile && (world.visitAt(tile.x, tile.y) || (world.nodeAt(tile.x, tile.y)?.hp ?? 0) > 0)
+      tile &&
+      (world.visitAt(tile.x, tile.y) || (world.nodeAt(tile.x, tile.y)?.hp ?? 0) > 0 || world.busyAt(tile.x, tile.y))
     if (onSelf(p) && !busyTile) return onTap(selfTarget())
     onTap(null)
     world.press(p.x, p.y)
@@ -540,6 +556,7 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
   }
 
   function react(event: WorldEvent): void {
+    if (event.type === 'herded') return onEvent(event)
     if (event.type === 'arrive') {
       if (event.target === 'cabin') return go('cabin')
       if (event.target === 'doormat') return go('island')
@@ -586,7 +603,7 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
   }
 
   /** Floating amounts above the Harvest Chest, or above an opened cache. */
-  function loot(amounts: Cost, at: Point = tiles.find((t) => t.prop === 'harvest_chest')!): void {
+  function loot(amounts: Cost, at: Point = world.chest): void {
     RESOURCES.filter(({ key }) => amounts[key]).forEach(({ key, icon }, i) => {
       popups.push({
         x: at.x * TILE + 12,
@@ -631,13 +648,39 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
     ctx.globalAlpha = 1
   }
 
-  const itemArt = (id: ItemId, frame: number): HTMLCanvasElement =>
-    (id === 'lantern'
+  const itemArt = (id: Exclude<ItemId, 'harvest_chest'>, frame: number): BakedSprite =>
+    id === 'lantern'
       ? atlas.landmarks.lantern_lit
-      : id === 'campfire'
-        ? atlas.structures[frame ? 'campfire_1' : 'campfire_0']
-        : atlas.structures[id]
-    ).canvas
+      : id === 'signboard'
+        ? atlas.landmarks.signboard
+        : id === 'campfire'
+          ? atlas.structures[frame ? 'campfire_1' : 'campfire_0']
+          : atlas.structures[id]
+
+  /** Side or back art when the item has it, and a mirror image for east. Never a rotated draw. */
+  function turnedSprite(
+    sheet: Record<string, BakedSprite>,
+    id: string,
+    front: BakedSprite,
+    rot: Rotation = 0,
+    x: number,
+    y: number,
+  ): void {
+    const image = (rot % 2 ? sheet[`${id}_side`] : rot === 2 ? sheet[`${id}_back`] : undefined) ?? front
+    if (rot !== 3) return void sprite(image.canvas, x, y)
+    ctx.save()
+    ctx.translate(Math.round(x) + image.canvas.width, Math.round(y))
+    ctx.scale(-1, 1)
+    ctx.drawImage(image.canvas, 0, 0)
+    ctx.restore()
+  }
+
+  function drawItem(item: Placed, frame: number): void {
+    const x = item.x * TILE
+    const y = item.y * TILE
+    if (item.id === 'harvest_chest') return drawChest(x, y, item.rot)
+    turnedSprite(atlas.structures, item.id, itemArt(item.id, frame), item.rot, x, y)
+  }
 
   /** A switch, not a lookup object: this runs for every tile in view, every frame. */
   function groundArt(terrain: Terrain, frame: number, alt: number) {
@@ -670,6 +713,12 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
       }
     }
     canvas.dataset.drawn = String(drawn)
+    const now = Date.now()
+    for (const field of save.farmlandTiles) {
+      if (!inView(field.x, field.y)) continue
+      const wet = watered.has(field) || now < field.wetUntil
+      sprite(atlas.farm[wet ? 'farmland_wet' : 'farmland_dry'].canvas, field.x * TILE, field.y * TILE)
+    }
     for (const poi of POIS) {
       if (poi.kind !== 'bridge') continue
       const art = save.repairedPois.includes(poi.id) ? atlas.pois.repaired_bridge : atlas.pois.broken_bridge
@@ -679,8 +728,9 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
     }
     // paths and rugs lie flat, so everything else draws over them
     for (const item of save.placedDecor) {
-      if (ITEMS[item.id].walkable && inView(item.x, item.y)) {
-        sprite(itemArt(item.id, 0), item.x * TILE, item.y * TILE)
+      // a gate is walked through but stands up, so it is sorted with everything else
+      if (ITEMS[item.id].walkable && item.id !== 'fence_gate' && inView(item.x, item.y)) {
+        drawItem(item, 0)
       }
     }
   }
@@ -691,11 +741,18 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
     const y = node.y * TILE
     if (node.hp <= 0) {
       const tool = NODE_TOOL[node.kind]
-      const depleted = tool === 'pickaxe' ? n.rubble : tool === 'axe' ? n.stump : n.tide_pool_empty
+      const depleted = tool === 'pickaxe' ? n.rubble : tool === 'axe' ? n.stump : n.fished_out_pool
       sprite(depleted.canvas, x, y)
       return
     }
+    if (!isMature(node)) {
+      const grown = (Date.now() - node.plantedAt!) / (node.matureAt! - node.plantedAt!) >= 0.5
+      const stages = node.kind === 'bamboo' ? [n.bamboo_shoot, n.bamboo_shoot_1] : [n.sapling_0, n.sapling_1]
+      sprite(stages[Number(grown)].canvas, x, y)
+      return
+    }
     const art = {
+      shore: [n.fished_out_pool, n.fished_out_pool],
       palm: [n.palm_tree_0, n.palm_tree_1],
       rock: [n.rock_boulder, n.rock_boulder],
       tide_pool: [n.tide_pool_0, n.tide_pool_1],
@@ -717,6 +774,29 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
     const w = Math.round(TILE * (1 + 0.18 * wobble))
     const h = Math.round(TILE * (1 - 0.14 * wobble))
     ctx.drawImage(image, x + Math.round((TILE - w) / 2 + wobble * 1.5), y + TILE - h, w, h)
+    if (FISH_NODES.includes(node.kind)) drawStock(node, x, y)
+  }
+
+  /** One small silhouette under the water for every catch left. */
+  function drawStock(node: NodeState, x: number, y: number): void {
+    for (let i = 0; i < node.hp; i++) {
+      const fx = x + 3 + (i % 2) * 6 + (Math.floor(time * 2 + i) & 1)
+      const fy = y + 4 + Math.floor(i / 2) * 3
+      px(PALETTE.O, fx + 1, fy, 3, 2)
+      px(PALETTE.O, fx, fy - (i & 1), 1, 1)
+      px(PALETTE.O, fx, fy + 1 + (i & 1), 1, 1)
+    }
+  }
+
+  /** A float bobbing where the line went in. */
+  function drawBobber(at: NodeState): void {
+    if (world.avatar.path.length) return
+    const x = at.x * TILE + 7
+    const y = at.y * TILE + 7 + (Math.floor(time * 3) & 1)
+    circle(x + 1, at.y * TILE + 9, 3 + ((time * 3) % 3), PALETTE.W, false)
+    px(PALETTE.K, x - 1, y - 1, 4, 4)
+    px(PALETTE.C, x, y, 2, 1)
+    px(PALETTE.W, x, y + 1, 2, 1)
   }
 
   function drawAvatar(
@@ -766,13 +846,13 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
     ctx.restore()
   }
 
-  function drawChest(x: number, y: number): void {
+  function drawChest(x: number, y: number, rot?: Rotation): void {
     const ready = Object.keys(chestLoot(save, Date.now())).length > 0
     canvas.dataset.chest = ready ? 'ready' : 'closed'
     const phase = time % 1.6
     const bounce = ready && phase < 0.4 ? Math.sin((phase / 0.4) * Math.PI) * 3 : 0
     const art = ready ? atlas.landmarks.harvest_chest_ready : atlas.landmarks.harvest_chest_closed
-    sprite(art.canvas, x, y - bounce)
+    turnedSprite(atlas.structures, 'harvest_chest', art, rot, x, y - bounce)
   }
 
   function drawSite(): void {
@@ -845,17 +925,32 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
     for (let y = seen.y0; y < seen.y1; y++) {
       for (let x = seen.x0; x < seen.x1; x++) {
         const node = world.nodeAt(x, y)
-        if (node) {
+        // felled trees and mined boulders leave bare ground
+        if (node && (node.hp > 0 || !CLEARED_NODES.includes(node.kind))) {
           items.push({ depth: node.y, paint: () => drawNode(node, ambientFrame) })
         }
       }
     }
     for (const item of placedItems(save)) {
-      if (ITEMS[item.id].walkable || !inView(item.x, item.y)) continue
-      items.push({
-        depth: item.y,
-        paint: () => sprite(itemArt(item.id, ambientFrame), item.x * TILE, item.y * TILE),
-      })
+      if ((ITEMS[item.id].walkable && item.id !== 'fence_gate') || !inView(item.x, item.y)) continue
+      items.push({ depth: item.y, paint: () => (item.id === 'fence_gate' ? drawGate(item) : drawItem(item, ambientFrame)) })
+    }
+    const now = Date.now()
+    for (const crop of save.plantedCrops) {
+      if (!inView(crop.x, crop.y)) continue
+      const image = atlas.farm[`crop_${crop.kind}_${cropStage(save, crop, now) as 0 | 1 | 2 | 3}`]
+      items.push({ depth: crop.y - 0.2, paint: () => sprite(image.canvas, crop.x * TILE, crop.y * TILE) })
+    }
+    for (const t of tufts) {
+      if (!inView(t.x, t.y)) continue
+      items.push({ depth: t.y - 0.1, paint: () => sprite(atlas.farm.tall_grass.canvas, t.x * TILE, t.y * TILE) })
+    }
+    canvas.dataset.animals = world.herd.actors
+      .map((a) => `${a.id}=${Math.round(a.x)},${Math.round(a.y)}${a.following ? '!' : ''}`)
+      .join(';')
+    for (const animal of world.herd.actors) {
+      if (!inView(Math.round(animal.x), Math.round(animal.y))) continue
+      items.push({ depth: animal.y + 0.06, paint: () => drawAnimal(animal, ambientFrame, actionFrame, now) })
     }
     for (const poi of POIS) {
       if (!inView(poi.x, poi.y)) continue
@@ -879,19 +974,57 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
         },
       })
     }
-    for (const tile of props) {
-      if (!inView(tile.x, tile.y)) continue
-      const x = tile.x * TILE
-      const y = tile.y * TILE
-      items.push({
-        depth: tile.y,
-        paint:
-          tile.prop === 'signboard'
-            ? () => sprite(atlas.landmarks.signboard.canvas, x, y)
-            : () => drawChest(x, y),
-      })
-    }
     items.sort((a, b) => a.depth - b.depth).forEach((item) => item.paint())
+  }
+
+  function drawGate(gate: Placed): void {
+    const swing = world.herd.gateSwing(gate.x, gate.y)
+    const side = (gate.rot ?? 0) % 2 ? '_side' : ''
+    const state = swing > 0.66 ? '_open' : swing > 0.2 ? '_half' : ''
+    const image = atlas.structures[`fence_gate${side}${state}` as 'fence_gate']
+    turnedSprite({}, 'fence_gate', image, gate.rot, gate.x * TILE, gate.y * TILE)
+  }
+
+  function drawAnimal(a: AnimalActor, ambientFrame: number, actionFrame: number, now: number): void {
+    const young = { cow: 'calf', chicken: 'chick', pig: 'piglet' } as const
+    const moving = a.path.length > 0
+    const frame = (moving ? actionFrame : ambientFrame && a.following ? 1 : 0) as 0 | 1
+    const image = atlas.animals[`${isBaby(a.record, now) ? young[a.kind] : a.kind}_${frame}`]
+    const x = Math.round(a.x * TILE)
+    const y = Math.round(a.y * TILE - 2)
+    ctx.globalAlpha = 0.25
+    px(PALETTE.K, x + 4, y + TILE, 8, 2)
+    ctx.globalAlpha = 1
+    ctx.save()
+    ctx.translate(x + TILE / 2, y - (!moving && ambientFrame ? 1 : 0))
+    ctx.scale(a.facing, 1)
+    ctx.drawImage(image.canvas, -TILE / 2, 0)
+    ctx.restore()
+
+    if (a.record.love > now) {
+      for (let i = 0; i < 3; i++) {
+        const phase = (time * 0.6 + i / 3) % 1
+        const hx = x + 2 + i * 4
+        const hy = y - phase * 12
+        ctx.globalAlpha = 1 - phase
+        HEART.forEach((row, dy) => [...row].forEach((bit, dx) => bit === '#' && px(PALETTE.C, hx + dx, hy + dy)))
+      }
+      ctx.globalAlpha = 1
+      return
+    }
+    // what it has to give, else what it is after
+    const want = produce(a.record, now)
+      ? (Object.keys(ANIMALS[a.kind].drop)[0] as Resource)
+      : a.following
+        ? (world.held as Resource)
+        : null
+    const icon = want && RESOURCES.find((r) => r.key === want)?.icon
+    if (!icon) return
+    const top = y - 12 - (Math.floor(time * 3) & 1)
+    px(PALETTE.K, x + 2, top - 1, 12, 14)
+    px(PALETTE.K, x + 1, top, 14, 12)
+    px(PALETTE.W, x + 2, top, 12, 12)
+    ctx.drawImage(atlas.uiIcons[icon].canvas, x + 3, top + 1, 10, 10)
   }
 
   /** Smoke while a batch cooks, a bubble once it can be claimed. */
@@ -949,8 +1082,8 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
     drawRoom(ctx, phase, time)
     const art = (id: keyof typeof CABIN_ITEMS) =>
       id === 'fireplace'
-        ? atlas.indoor[actionFrame ? 'fireplace_1' : 'fireplace_0'].canvas
-        : atlas.indoor[id].canvas
+        ? atlas.indoor[actionFrame ? 'fireplace_1' : 'fireplace_0']
+        : atlas.indoor[id]
     const items: { depth: number; paint: () => void }[] = [
       {
         depth: world.avatar.y + 0.1,
@@ -959,14 +1092,15 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
       },
     ]
     const lights: Light[] = []
-    for (const { id, x, y } of save.cabinDecor) {
-      const { h, layer } = CABIN_ITEMS[id]
+    for (const { id, x, y, rot } of save.cabinDecor) {
+      const { layer } = CABIN_ITEMS[id]
+      const { w, h } = cabinSize(id, rot)
       // rugs lie under everything and wall items hang behind it
       const depth = layer === 'rug' ? -2 : layer === 'wall' ? -1 : y + h - 1
-      items.push({ depth, paint: () => sprite(art(id), x * TILE, y * TILE) })
+      items.push({ depth, paint: () => turnedSprite(atlas.indoor, id, art(id), rot, x * TILE, y * TILE) })
       if (phase !== 'night') continue
       if (id === 'standing_lamp') lights.push({ x: x * TILE + 8, y: y * TILE + 5, radius: 48 })
-      if (id === 'fireplace') lights.push({ x: x * TILE + 16, y: y * TILE + 9, radius: 58 })
+      if (id === 'fireplace') lights.push({ x: (x + w / 2) * TILE, y: (y + h / 2) * TILE + 1, radius: 58 })
     }
     addPartner(items, ambientFrame, actionFrame)
     items.sort((a, b) => a.depth - b.depth).forEach((item) => item.paint())
@@ -1337,6 +1471,7 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
       drawEntities(ambientFrame, actionFrame)
       const now = Date.now()
       for (const station of save.placedStructures) drawStation(station, now)
+      if (world.casting) drawBobber(world.casting)
       drawFog()
       drawLight()
       drawSelection(tick)
@@ -1376,6 +1511,8 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
     save = next
     world.setProgress(save)
     placeable = null
+    tufts = tiles.filter((t) => hasGrass(save, t.x, t.y))
+    watered = new Set(save.farmlandTiles.filter((f) => nearWater(save, f.x, f.y)))
     if (isRadioOn() && !save.cabinDecor.some((d) => d.id === 'retro_radio')) stopRadio()
     const plots = new Set(save.plots)
     buyable = new Set(PLOT_IDS.filter((id) => canUnlockPlot(plots, id)))
@@ -1397,6 +1534,9 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
     const dt = Math.min(elapsed, 0.1)
     last = now
     time += dt
+    const hand = getHeld()
+    world.held = heldNow(save.inventory)
+    world.water = hand.water
     sync()
     if (fade) {
       fade.t += dt
@@ -1449,6 +1589,16 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
   }
 
   const observer = new ResizeObserver(resize)
+  // moving between screens can change the pixel ratio without changing the CSS size
+  let density: MediaQueryList | null = null
+  function watchDensity(): void {
+    density = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`)
+    density.addEventListener('change', onDensity, { once: true })
+  }
+  function onDensity(): void {
+    resize()
+    watchDensity()
+  }
   const listeners: [EventTarget, string, EventListener][] = [
     [canvas, 'pointerdown', onDown as EventListener],
     [canvas, 'pointermove', onMove as EventListener],
@@ -1465,6 +1615,10 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
     reveal,
     loot,
     celebrate,
+    /** Green glints over fertilized growth. */
+    sparkle: (at: Point) => burst(at.x * TILE + 8, at.y * TILE + 8, [PALETTE.L, PALETTE.G, PALETTE.W], 18),
+    /** The animal a tap walked up to, as it stands now. */
+    animal: (id: string) => world.herd.actors.find((a) => a.id === id),
     cascade(plots: string[]): void {
       puffs.push(...plots.map((plot, i) => ({ plot, at: time + i * 0.15 })))
     },
@@ -1510,6 +1664,7 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
         target.addEventListener(type, fn, { passive: false })
       }
       observer.observe(canvas.parentElement!)
+      watchDensity()
       sync(true)
       resize()
       last = performance.now()
@@ -1521,6 +1676,7 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
       cancelAnimationFrame(frameId)
       frameId = 0
       observer.disconnect()
+      density?.removeEventListener('change', onDensity)
       for (const [target, type, fn] of listeners) target.removeEventListener(type, fn)
     },
   }

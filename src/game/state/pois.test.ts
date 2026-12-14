@@ -11,6 +11,7 @@ import {
   canPlace,
   craftSeconds,
   defaultSave,
+  emptyInventory,
   isStructure,
   parseSave,
   type Action,
@@ -22,7 +23,7 @@ const everywhere = Array.from({ length: 256 }, (_, i) => `${i % 16},${Math.floor
 const rich = (plots = everywhere): SaveData => ({
   ...defaultSave(),
   plots,
-  inventory: { wood: 9999, stone: 9999, fish: 0, planks: 999, cutStone: 999, heartGems: 0 },
+  inventory: { ...emptyInventory(), wood: 9999, stone: 9999, fish: 0, planks: 999, cutStone: 999 },
 })
 const act = (save: SaveData, action: Action) => applyAction(save, action, T0)!
 const repairAll = (save: SaveData) =>

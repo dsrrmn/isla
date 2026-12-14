@@ -1,16 +1,25 @@
 /** Island rules: walking, auto-harvest, visiting structures, respawn and the critical ring. No DOM. */
 import {
   CABIN_ITEMS,
+  CLEARED_NODES,
+  CROPS,
+  FISH_NODES,
+  isExhaustible,
   ITEMS,
   NODE_DROP,
   NODE_TOOL,
-  PIER_RESPAWN,
+  nodeHp,
   PIER_YIELD,
+  SHORE_YIELD,
+  STATION_SPOTS,
   TOOL_STATS,
   type Resource,
   type StationId,
   type ToolId,
 } from '../config/economy.ts'
+import { ANIMALS, CAN_CHARGES } from '../config/farming.ts'
+import { animalsOf, farmAction, produce, isBaby, type Held } from '../state/farm.ts'
+import { Herd, type Ground } from './animalAI.ts'
 import {
   GRID,
   poiAt,
@@ -29,11 +38,13 @@ import {
   cabinItemAt,
   cabinTiles,
   doorstep,
+  footprint,
   isUnlocked,
   siteTiles,
   tileKey,
   type Furnished,
   type Placed,
+  type Planted,
   type SaveData,
 } from '../state/rules.ts'
 import type { Scene } from '../state/scene.ts'
@@ -57,7 +68,21 @@ export interface NodeState extends Point {
   hitAge: number
   /** the repaired pier's fishing spot */
   rich?: boolean
+  /** set on planted crops: when they went in and when they can be harvested */
+  plantedAt?: number
+  matureAt?: number
 }
+
+export const isMature = (node: NodeState): boolean => !node.matureAt || Date.now() >= node.matureAt
+
+const freshNode = (kind: NodeKind, x: number, y: number): NodeState => ({
+  x,
+  y,
+  kind,
+  hp: nodeHp(kind, x, y),
+  respawnIn: 0,
+  hitAge: 99,
+})
 
 export interface Avatar extends Point {
   path: Point[]
@@ -78,11 +103,17 @@ export type Visit =
   | 'cabin'
   | 'doormat'
   | 'radio'
+  /** a fished-out spot, with Fish Fry in hand */
+  | `restock:${number},${number}`
+  /** farm work on a tile with whatever is in hand */
+  | `chore:${number},${number}`
+  | `animal:${string}`
 
 export type WorldEvent =
   | { type: 'hit'; node: NodeState; amount: number; crit: boolean }
   | { type: 'break' | 'ring' | 'miss' | 'respawn'; node: NodeState }
   | { type: 'arrive'; target: Visit }
+  | { type: 'herded'; moves: { id: string; x: number; y: number }[] }
 
 type Intent =
   /** total is the longest estimate seen, so the progress bar never runs backwards */
@@ -164,9 +195,7 @@ export function findPath(
 }
 
 export class World {
-  readonly nodes: NodeState[] = tiles.flatMap((t) =>
-    t.node ? [{ x: t.x, y: t.y, kind: t.node, hp: NODE_HP, respawnIn: 0, hitAge: 99 }] : [],
-  )
+  nodes: NodeState[] = tiles.flatMap((t) => (t.node ? [freshNode(t.node, t.x, t.y)] : []))
   readonly avatar: Avatar = {
     ...SPAWN,
     path: [],
@@ -194,6 +223,9 @@ export class World {
   private looted = new Set<string>()
   private repaired = new Set<string>()
   private stations: Placed[] = []
+  /** tile keys the save says are felled, mined or fished out */
+  private depleted = new Set<string>()
+  private fry = 0
   private tools: Record<ToolId, number> = { axe: 1, pickaxe: 1 }
   /** fractions left over from 1.5x yields, paid out on a later hit */
   private carry: Partial<Record<Resource, number>> = {}
@@ -201,9 +233,17 @@ export class World {
   private swings = 0
   private events: WorldEvent[] = []
   private random: () => number
+  readonly herd: Herd
+  held: Held = null
+  /** charges left in the watering can */
+  water = CAN_CHARGES
+  private gates = new Map<string, Point>()
+  /** the whole save, for farm chores; null in tests that set only part of it */
+  private save: SaveData | null = null
 
   constructor(random: () => number = Math.random) {
     this.random = random
+    this.herd = new Herd(random)
   }
 
   setProgress(progress: {
@@ -215,15 +255,17 @@ export class World {
     repairedPois?: string[]
     cabin?: Point | null
     cabinDecor?: Furnished[]
+    depleted?: string[]
+    planted?: Planted[]
+    inventory?: { fishFry: number }
   }): void {
+    this.fry = progress.inventory?.fishFry ?? 0
     this.cabin = progress.cabin ?? null
     this.furniture = progress.cabinDecor ?? []
     this.roomBlocked = new Set(
-      this.furniture.flatMap(({ id, x, y }) => {
-        const { w, h, layer } = CABIN_ITEMS[id]
-        if (layer !== 'floor') return []
-        return Array.from({ length: w * h }, (_, i) => tileKey(x + (i % w), y + Math.floor(i / w)))
-      }),
+      this.furniture.flatMap(({ id, x, y, rot }) =>
+        CABIN_ITEMS[id].layer === 'floor' ? footprint(id, x, y, rot).map((t) => tileKey(t.x, t.y)) : [],
+      ),
     )
     this.looted = new Set(progress.lootedPois)
     this.repaired = new Set(progress.repairedPois)
@@ -233,11 +275,10 @@ export class World {
       if (poi.kind === 'bridge') for (const t of poiTiles(poi)) this.bridged.add(tileKey(t.x, t.y))
       const { spot } = poi
       if (spot && !this.nodeAt(spot.x, spot.y)) {
-        const node: NodeState = { ...spot, kind: 'tide_pool', hp: NODE_HP, respawnIn: 0, hitAge: 99, rich: true }
-        this.nodes.push(node)
-        this.byTile.set(tileKey(spot.x, spot.y), node)
+        this.addNode({ ...freshNode('tide_pool', spot.x, spot.y), rich: true })
       }
     }
+    this.syncNodes(progress.depleted ?? [], progress.planted ?? [])
     this.plots = new Set(progress.plots)
     this.tools = progress.tools
     this.stations = progress.placedStructures ?? []
@@ -247,6 +288,140 @@ export class World {
         .map((item) => tileKey(item.x, item.y)),
     )
     for (const t of this.cabin ? cabinTiles(this.cabin) : []) this.blocked.add(tileKey(t.x, t.y))
+    this.gates = new Map(
+      (progress.placedDecor ?? []).filter((p) => p.id === 'fence_gate').map((p) => [tileKey(p.x, p.y), p]),
+    )
+    const full = progress as SaveData
+    this.save = full.farmlandTiles ? full : null
+    if (this.save) this.herd.sync(animalsOf(this.save))
+  }
+
+  /** What the animals walk on. Fences and solid things stop them; gates stop all but a follower. */
+  get ground(): Ground {
+    return {
+      canWalk: (x, y, following, isOpen) =>
+        this.canWalk(x, y) && (!this.gates.has(tileKey(x, y)) || (following && isOpen(x, y))),
+      isGate: (x, y) => this.gates.has(tileKey(x, y)),
+      gates: [...this.gates.values()],
+      player: this.avatar,
+    }
+  }
+
+  /** An animal here that would take what is in hand or has something to give. */
+  private animalAt(x: number, y: number) {
+    if (!this.save) return undefined
+    const now = Date.now()
+    const food = this.held as Resource
+    // followers can share a tile, so look past one that has just eaten
+    return this.herd.actors.find((actor) => {
+      if (Math.round(actor.x) !== x || Math.round(actor.y) !== y) return false
+      const { record } = actor
+      const hungry =
+        (ANIMALS[actor.kind].foods as string[]).includes(food) &&
+        this.save!.inventory[food] > 0 &&
+        !isBaby(record, now) &&
+        record.love <= now
+      return hungry || produce(record, now) > 0
+    })
+  }
+
+  private choreAt(x: number, y: number) {
+    const chore = this.save && farmAction(this.save, this.held, x, y, Date.now())
+    if (!chore) return null
+    // a full can needs no water, an empty one has none to give
+    if (chore.type === 'refill') return this.water >= CAN_CHARGES ? null : chore
+    return chore.op === 'water' && this.water <= 0 ? null : chore
+  }
+
+  /** Farm work that wins over opening the emote wheel on your own tile. Tilling does not. */
+  busyAt(x: number, y: number): boolean {
+    const chore = this.choreAt(x, y)
+    return !!this.animalAt(x, y) || (!!chore && !(chore.type === 'farm' && chore.op === 'till'))
+  }
+
+  private visitAnimal(x: number, y: number): boolean {
+    const actor = this.animalAt(x, y)
+    if (!actor) return false
+    // it stops at the end of the step it is taking
+    const at = actor.path[0] ?? { x: Math.round(actor.x), y: Math.round(actor.y) }
+    this.visit(`animal:${actor.id}`, [{ x: at.x, y: at.y }], 1)
+    return true
+  }
+
+  /** Walks up to a tile that has farm work for whatever is in hand. */
+  private visitChore(x: number, y: number): boolean {
+    if (!this.choreAt(x, y)) return false
+    this.visit(`chore:${x},${y}`, [{ x, y }], 1)
+    return true
+  }
+
+  private addNode(node: NodeState): void {
+    this.removeNode(tileKey(node.x, node.y))
+    this.nodes.push(node)
+    this.byTile.set(tileKey(node.x, node.y), node)
+  }
+
+  private removeNode(key: string): void {
+    const old = this.byTile.get(key)
+    if (!old) return
+    old.hp = 0
+    this.nodes.splice(this.nodes.indexOf(old), 1)
+    this.byTile.delete(key)
+  }
+
+  /**
+   * Applies only what changed in the save: a node broken a moment ago must not come back while the
+   * save that records it is still on its way.
+   */
+  private syncNodes(depleted: string[], planted: Planted[]): void {
+    const now = new Set(depleted)
+    const crops = new Map(planted.map((p) => [tileKey(p.x, p.y), p]))
+    for (const node of this.nodes.filter((n) => n.plantedAt !== undefined)) {
+      const key = tileKey(node.x, node.y)
+      if (crops.get(key)?.at === node.plantedAt) continue
+      this.removeNode(key)
+      const kind = tileAt(node.x, node.y)?.node
+      if (kind) this.addNode({ ...freshNode(kind, node.x, node.y), hp: now.has(key) ? 0 : nodeHp(kind, node.x, node.y) })
+    }
+    for (const [key, { x, y, kind, at }] of crops) {
+      if (this.byTile.get(key)?.plantedAt === at) continue
+      this.addNode({ ...freshNode(kind, x, y), plantedAt: at, matureAt: at + CROPS[kind].seconds * 1000 })
+    }
+    for (const node of this.nodes) {
+      const key = tileKey(node.x, node.y)
+      if (node.plantedAt !== undefined || !isExhaustible(node.kind)) continue
+      if (now.has(key)) node.hp = 0
+      else if (this.depleted.has(key)) node.hp = nodeHp(node.kind, node.x, node.y)
+    }
+    this.depleted = now
+    if (this.ring && this.ring.node.hp <= 0) this.ring = null
+  }
+
+  /** A felled tree or mined boulder leaves open land; stumps, rubble and empty pools stay. */
+  private standing(x: number, y: number): boolean {
+    const node = this.nodeAt(x, y)
+    return !!node && (node.hp > 0 || !CLEARED_NODES.includes(node.kind))
+  }
+
+  /** Where the Harvest Chest stands now. */
+  get chest(): Point {
+    return this.stations.find((p) => p.id === 'harvest_chest') ?? STATION_SPOTS.harvest_chest
+  }
+
+  /** The water tile being cast into, if any. */
+  get casting(): NodeState | null {
+    return this.intent?.kind === 'harvest' && this.intent.node.kind === 'shore' ? this.intent.node : null
+  }
+
+  /** Open water beside dry land, or a fished-out spot. */
+  private canCast(x: number, y: number): boolean {
+    const node = this.nodeAt(x, y)
+    if (node) return FISH_NODES.includes(node.kind) && node.hp <= 0
+    return (
+      this.isWater(x, y) &&
+      !poiAt(x, y) &&
+      [[0, 1], [1, 0], [-1, 0], [0, -1]].some(([dx, dy]) => this.isLand(x + dx, y + dy))
+    )
   }
 
   canWalkRoom: CanWalk = (x, y) => isRoomFloor(x, y) && !this.roomBlocked.has(tileKey(x, y))
@@ -273,8 +448,7 @@ export class World {
     return (
       !!tile &&
       this.isOpen(x, y) &&
-      !tile.node &&
-      !tile.prop &&
+      !this.standing(x, y) &&
       !this.isWater(x, y) &&
       // caches and structures stand in the way; a bridge is the way
       (this.bridged.has(tileKey(x, y)) || !poiAt(x, y)) &&
@@ -333,12 +507,12 @@ export class World {
   /** The chest, signboard, station, POI or geode on a tile. */
   visitAt(x: number, y: number): Visit | undefined {
     if (this.geode?.x === x && this.geode.y === y) return 'geode'
-    const prop = tileAt(x, y)?.prop
-    if (prop) return prop === 'signboard' ? 'sign' : 'chest'
     if (this.cabin && cabinTiles(this.cabin).some((t) => t.x === x && t.y === y)) return 'cabin'
     const poi = this.visitablePoi(x, y)
     if (poi) return `poi:${poi.id}`
     const id = this.stations.find((p) => p.x === x && p.y === y)?.id
+    if (id === 'signboard') return 'sign'
+    if (id === 'harvest_chest') return 'chest'
     return id === 'sawmill' || id === 'kiln' || id === 'workbench' ? id : undefined
   }
 
@@ -379,18 +553,26 @@ export class World {
     const x = Math.floor(px / TILE)
     const y = Math.floor(py / TILE)
     const node = this.isOpen(x, y) ? this.nodeAt(x, y) : undefined
-    const harvest = node && node.hp > 0
+    const harvest = node && node.hp > 0 && isMature(node)
     // tapping the node already being harvested changes nothing
     if (harvest && this.intent?.kind === 'harvest' && this.intent.node === node) return
+    if (this.casting?.x === x && this.casting.y === y) return
 
     this.cancel()
     if (!this.isOpen(x, y)) return // fog and open ocean are handled by the plot popover
     const target = this.visitAt(x, y)
+    if (target !== 'geode' && (this.visitAnimal(x, y) || this.visitChore(x, y))) return
     if (harvest) {
       this.intent = { kind: 'harvest', node, total: 0 }
       this.walkTo((p) => distance(p, node) === 1)
     } else if (target === 'cabin') {
       this.visit(target, [doorstep(this.cabin!)], 0)
+    } else if (node && node.hp <= 0 && FISH_NODES.includes(node.kind) && this.fry > 0) {
+      this.visit(`restock:${x},${y}`, [{ x, y }], 1)
+    } else if (this.canCast(x, y)) {
+      const shore = freshNode('shore', x, y)
+      this.intent = { kind: 'harvest', node: shore, total: 0 }
+      this.walkTo((p) => distance(p, shore) === 1)
     } else if (target) {
       const poi = target.startsWith('poi:') ? poiAt(x, y) : undefined
       this.visit(target, poi ? poiTiles(poi) : [{ x, y }], 1)
@@ -441,14 +623,15 @@ export class World {
   update(dt: number, elapsed: number = dt): WorldEvent[] {
     for (const node of this.nodes) {
       node.hitAge += dt
-      if (node.hp > 0) continue
+      if (node.hp > 0 || isExhaustible(node.kind)) continue
       node.respawnIn -= elapsed
       if (node.respawnIn <= 0) {
-        node.hp = NODE_HP
+        node.hp = nodeHp(node.kind, node.x, node.y)
         this.events.push({ type: 'respawn', node })
       }
     }
 
+    if (this.casting) this.casting.hitAge += dt
     const avatar = this.avatar
     avatar.swingAge += dt
     avatar.cooldown = Math.max(0, avatar.cooldown - dt)
@@ -459,6 +642,12 @@ export class World {
 
     this.move(dt)
     if (avatar.path.length === 0) this.work()
+    if (this.scene === 'island') {
+      const visiting = this.intent?.kind === 'visit' ? this.intent.target : ''
+      const paused = visiting.startsWith('animal:') ? visiting.slice(7) : undefined
+      const moves = this.herd.step(dt, this.ground, this.held, paused)
+      if (moves.length) this.events.push({ type: 'herded', moves })
+    }
 
     return this.events.splice(0)
   }
@@ -532,7 +721,8 @@ export class World {
     const dealt = Math.min(node.hp, stats.damage)
     const resource = NODE_DROP[node.kind]
     const bonus = (crit ? CRIT_YIELD : 1) * (node.rich ? PIER_YIELD : 1)
-    const owed = (this.carry[resource] ?? 0) + dealt * stats.yield * bonus
+    const share = node.kind === 'shore' ? SHORE_YIELD : stats.yield
+    const owed = (this.carry[resource] ?? 0) + dealt * share * bonus
     const amount = Math.floor(owed)
     this.carry[resource] = owed - amount
     node.hp -= dealt
@@ -540,9 +730,10 @@ export class World {
     this.events.push({ type: 'hit', node, crit, amount })
 
     if (!crit) this.swings += 1
+    // the sea never runs out
+    if (node.kind === 'shore' && node.hp <= 0) node.hp = NODE_HP
     if (node.hp <= 0) {
-      node.respawnIn =
-        (RESPAWN_MIN + this.random() * (RESPAWN_MAX - RESPAWN_MIN)) * (node.rich ? PIER_RESPAWN : 1)
+      node.respawnIn = RESPAWN_MIN + this.random() * (RESPAWN_MAX - RESPAWN_MIN)
       this.ring = null
       this.intent = null
       this.events.push({ type: 'break', node })

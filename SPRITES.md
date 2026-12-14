@@ -33,7 +33,7 @@ Every sprite matrix uses single-character keys mapped strictly to these 20 color
 | `P` | `#B55088` | Hibiscus / pearl tint / meteorite amethyst |
 
 ## 3. Sprite Baker Specification (`src/assets/spriteBaker.ts`)
-- Accepts `Record<string, string[]>` where each entry is 16 or 32 rows of 16 or 32 characters (32x16 is used by wide furniture).
+- Accepts `Record<string, string[]>` where each entry is 16 or 32 rows of 16 or 32 characters (32x16 is used by wide furniture, 16x32 by the same turned).
 - Compiles each matrix once at boot into:
   1. `HTMLCanvasElement` (for 60fps `ctx.drawImage` rendering)
   2. `string` PNG Data URL (for crisp pixel icons inside React HUD menus)
@@ -41,7 +41,10 @@ Every sprite matrix uses single-character keys mapped strictly to these 20 color
 
 ## 4. Required Sprite Manifest (2 Frames Minimum for Animated Tiles/Entities)
 - **Terrain (16x16):** `water_deep_0/1`, `water_shallow_0/1`, `sand_0/1`, `grass_0/1`, `volcanic_ground`, `fog_wisp` (32x16, scattered unevenly over both mist sheets), `wood_path`.
-- **Resource Nodes (16x16):** `palm_tree_0/1`, `stump`, `rock_boulder`, `rubble`, `tide_pool_0/1`, `bamboo_clump_0/1`, `berry_bush`, `clay_bank`, `coral_reef_0/1`, `iron_cave`, `obsidian_vein`, `starlight_crater_0/1`.
+- **Resource Nodes (16x16):** `palm_tree_0/1`, `stump`, `rock_boulder`, `rubble`, `tide_pool_0/1`, `bamboo_clump_0/1`, `berry_bush`, `clay_bank`, `coral_reef_0/1`, `iron_cave`, `obsidian_vein`, `starlight_crater_0/1`, `sapling_0/1`, `bamboo_shoot`, `bamboo_shoot_1`, `fished_out_pool`.
+- **Turned art:** `<id>_side` faces west (east is its mirror), `<id>_back` faces north; items without
+  them only mirror. Sides: fence, bench, bed, couch, chair, stove, table, sink, fireplace. Backs:
+  fence, bench, bed, couch, chair, stove. Never draw a sprite rotated.
 - **Helpers (16x16, idle + walk frames):** `timber_spirit_0/1`, `crab_miner_0/1`, `fisher_cat_0/1`, `capybara_0/1`, `pearl_otter_0/1`, `starlight_moth_0/1`.
 - **Props & Landmarks:** `signboard` (16x16), `harvest_chest_closed`, `harvest_chest_ready` (16x16), `lantern_off`, `lantern_lit` (16x16), `lighthouse_1..5` (32x32), `greenhouse_1..5` (32x32), `cafe_1..5` (32x32), `observatory_1..5` (32x32), `junk_boat_0/1` (32x32), `golden_koi_0/1` (16x16), `meteor_geode_0/1` (16x16).
 - **Avatars (16x16):** `avatar_idle_0/1`, `avatar_walk_0/1`, `avatar_swing`, plus swappable hat/hair overlay sprites (`sun_hat`, `beanie`, `flower_crown`, `captain_cap`).
@@ -52,13 +55,15 @@ Every sprite matrix uses single-character keys mapped strictly to these 20 color
 
 - **Stations (16x16):** `sawmill`, `kiln`, `workbench` (`src/assets/sprites/structures.ts`). Smoke puffs and the ready bubble (`emote_alert`) are drawn by the renderer.
 - **Decor (16x16):** `wood_path`, `stone_path`, `woven_rug` (flat, walkable), `wooden_fence`, `flower_bed`, `wood_bench`, `campfire_0/1`.
-- **HUD (16x16):** `icon_settings` (dock), `icon_recenter` (map button), `icon_help` (How to play, in the panel header).
+- **HUD (16x16):** `icon_settings` (dock), `icon_recenter` (map button), `icon_help` (How to play, in the panel header), `icon_rotate`, `icon_sapling`, `icon_bamboo_shoot`, `fish_fry`.
 
 - **Island Cabin:** `island_cabin` (32x32) and the badge icon `icon_cabin` (16x16), in `src/assets/sprites/indoorDecor.ts`. Chimney smoke is drawn by the renderer.
 - **Indoor catalog** (same file, the `indoor` sheet): 32x32 `double_bed`, `woven_carpet`, `wall_window_curtain`; 32x16 `cozy_couch`, `wooden_table`, `kitchen_sink_counter`, `fireplace_0/1`; 16x16 `dining_chair`, `bookshelf`, `nightstand`, `potted_monstera`, `wall_painting`, `kitchen_stove`, `retro_fridge`, `coffee_maker`, `standing_lamp`, `retro_radio`.
 - **Room shell:** floors, walls, windows and the doormat are drawn by code in `src/game/engine/drawCabin.ts`.
 
 - **Fog of war:** terrain, nodes and points of interest are drawn first, then two drifting layers of mist in world space: a mist sheet (4 px/s sideways) at 0.58, 0.78 or 0.92 alpha for tiles 1, 2 or 3+ from open land, and sparser wisps (diagonal) at 0.22. Open tiles beside fog get a 6px stepped bleed (0.28, 0.14, 0.06), pre-baked for all neighbour combinations by `bakeFogEdges()`.
+- **Animals** (`src/assets/sprites/animals.ts`, 16x16, facing east, mirrored for west): `cow_0/1`, `calf_0/1`, `chicken_0/1`, `chick_0/1`, `pig_0/1`, `piglet_0/1`. Love hearts and item bubbles are drawn by the renderer.
+- **Farming** (`src/assets/sprites/farm.ts`): `farmland_dry`, `farmland_wet`, `tall_grass`, `crop_<wheat|carrot|potato|pumpkin|melon>_0..3`, `stone_well`, `fence_gate` (`_side`, `_half`, `_open`) and the farm-goods icons.
 
 ## 5. Day / Golden Hour / Night Lighting Overlay
 Synced to local device clock (with a manual debug toggle in Settings):

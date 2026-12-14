@@ -11,6 +11,7 @@ import {
   cozyScore,
   defaultSave,
   doorstep,
+  emptyInventory,
   parseSave,
   type Action,
   type SaveData,
@@ -18,7 +19,7 @@ import {
 
 const rich = (): SaveData => ({
   ...defaultSave(),
-  inventory: { wood: 999, stone: 999, fish: 999, planks: 999, cutStone: 999, heartGems: 0 },
+  inventory: { ...emptyInventory(), wood: 999, stone: 999, fish: 999, planks: 999, cutStone: 999 },
 })
 const act = (save: SaveData, action: Action) => applyAction(save, action, 0)!
 const refused = (save: SaveData, action: Action) => assert.equal(applyAction(save, action, 0), null)

@@ -1,4 +1,40 @@
 import type { Matrix } from '../spriteBaker.ts'
+import { art } from './pois.ts'
+
+/** A replanted palm: a seed mound with first leaves, then a young tree. */
+export const sapling_0 = art(16, ({ rect, line }) => {
+  rect(4, 13, 8, 2, 'E')
+  rect(5, 12, 6, 1, 'B')
+  rect(7, 8, 2, 4, 'G')
+  line(7, 9, 4, 6, 'L')
+  line(8, 8, 11, 5, 'L')
+})
+const sapling_1 = art(16, ({ rect, line }) => {
+  rect(5, 14, 6, 1, 'E')
+  rect(7, 7, 2, 7, 'B')
+  rect(7, 9, 1, 1, 'D')
+  line(7, 6, 2, 8, 'G')
+  line(8, 6, 13, 8, 'G')
+  line(7, 5, 3, 3, 'L')
+  line(8, 5, 12, 3, 'L')
+  rect(7, 3, 2, 3, 'F')
+})
+export const bamboo_shoot = art(16, ({ rect }) => {
+  rect(4, 13, 8, 2, 'E')
+  rect(7, 8, 3, 5, 'D')
+  rect(8, 6, 1, 2, 'D')
+  rect(7, 10, 3, 1, 'B')
+  rect(8, 5, 1, 1, 'L')
+})
+const bamboo_shoot_1 = art(16, ({ rect, line }) => {
+  rect(3, 14, 10, 1, 'E')
+  for (const [x, top] of [[5, 6], [9, 3]]) {
+    rect(x, top, 2, 14 - top, 'G')
+    for (let y = top + 2; y < 14; y += 3) rect(x, y, 2, 1, 'F')
+    line(x, top, x - 2, top - 1, 'L')
+    line(x + 1, top + 1, x + 3, top, 'L')
+  }
+})
 
 export const nodes = {
   palm_tree_0: [
@@ -127,7 +163,11 @@ export const nodes = {
     '....KKKKKKKK....',
     '................',
   ],
-  tide_pool_empty: [
+  sapling_0,
+  sapling_1,
+  bamboo_shoot,
+  bamboo_shoot_1,
+  fished_out_pool: [
     '................',
     '................',
     '................',

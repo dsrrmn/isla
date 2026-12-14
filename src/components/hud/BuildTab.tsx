@@ -6,11 +6,13 @@ import {
   CABIN_ITEM_IDS,
   CABIN_ITEMS,
   CHEST_HOURS,
+  CROPS,
   ITEM_IDS,
   ITEMS,
   LIGHTHOUSE_STAGES,
   needsBlueprint,
   type CabinItem,
+  type CropKind,
   type ItemId,
 } from '../../game/config/economy.ts'
 import { canAfford, cozyScore, isUnlocked, siteTiles } from '../../game/state/rules.ts'
@@ -18,7 +20,7 @@ import { getScene, subscribeScene } from '../../game/state/scene.ts'
 import { dispatch, useIslaStore } from '../../game/state/useIslaStore.ts'
 import { cabinIcon, CostList, itemIcon, PixelButton, type BuildMode } from './ui.tsx'
 
-const SECTIONS = ['Landmarks', 'Stations', 'Decor'] as const
+const SECTIONS = ['Landmarks', 'Stations', 'Decor', 'Garden'] as const
 const ROOMS = { 'Cabin Furniture': 'furniture', Appliances: 'appliance' } as const
 
 function CabinEntry({ mode, onMode }: { mode: BuildMode; onMode: (mode: BuildMode) => void }) {
@@ -194,8 +196,8 @@ function Items({
               disabled={locked || (!unique && !canAfford(save.inventory, cost))}
               onClick={() => {
                 if (!unique) return onMode({ type: 'place', item: id })
-                const { x, y } = station(id)
-                onMode({ type: 'move', from: { x, y } })
+                const { x, y, rot } = station(id)
+                onMode({ type: 'move', from: { x, y }, rot })
               }}
             >
               {unique ? 'Move' : 'Place'}
@@ -203,6 +205,50 @@ function Items({
           </div>
         )
       })}
+    </>
+  )
+}
+
+/** Replanting. Seeds come from felled trees, Fish Fry from a fished-out spot. */
+function Garden({ mode, onMode }: { mode: BuildMode; onMode: (mode: BuildMode) => void }) {
+  const { inventory } = useIslaStore()
+  const { uiIcons } = getAtlas()
+  return (
+    <>
+      {(Object.keys(CROPS) as CropKind[]).map((kind) => {
+        const { name, item, seconds } = CROPS[kind]
+        return (
+          <div key={kind} className="my-2 flex items-center gap-2" data-item={item}>
+            <img
+              className="pixelated"
+              src={uiIcons[item === 'sapling' ? 'icon_sapling' : 'icon_bamboo_shoot'].url}
+              width={32}
+              height={32}
+              alt=""
+            />
+            <div className="min-w-0 flex-1">
+              <div className="font-bold">{name}</div>
+              <div>
+                You have {inventory[item]}. Grows in {seconds / 60} min.
+              </div>
+            </div>
+            <PixelButton
+              active={mode?.type === 'plant' && mode.kind === kind}
+              disabled={!inventory[item]}
+              onClick={() => onMode({ type: 'plant', kind })}
+            >
+              Plant
+            </PixelButton>
+          </div>
+        )
+      })}
+      <div className="my-2 flex items-center gap-2" data-item="fishFry">
+        <img className="pixelated" src={uiIcons.fish_fry.url} width={32} height={32} alt="" />
+        <div className="min-w-0 flex-1">
+          <div className="font-bold">Fish Fry: {inventory.fishFry}</div>
+          <div>Tap a fished-out pool to restock it.</div>
+        </div>
+      </div>
     </>
   )
 }
@@ -250,6 +296,8 @@ export function BuildTab({
           <CabinEntry mode={mode} onMode={onMode} />
           <Landmarks />
         </>
+      ) : section === 'Garden' ? (
+        <Garden mode={mode} onMode={onMode} />
       ) : (
         <Items group={section === 'Stations' ? 'station' : 'decor'} mode={mode} onMode={onMode} />
       )}

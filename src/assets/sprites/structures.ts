@@ -1,5 +1,48 @@
 /** Placeable stations and decor, one tile each. */
+import { art } from './pois.ts'
+
+// facing west ("_side", east is its mirror) and north ("_back")
+const wooden_fence_side = art(16, ({ rect }) => {
+  rect(6, 2, 2, 12, 'B')
+  rect(9, 2, 1, 12, 'D')
+  for (const y of [1, 11]) {
+    rect(5, y, 6, 4, 'D')
+    rect(5, y, 6, 1, 'S')
+    rect(5, y + 3, 6, 1, 'B')
+  }
+})
+const wooden_fence_back = art(16, ({ rect }) => {
+  for (const x of [2, 11]) {
+    rect(x, 4, 3, 11, 'B')
+    rect(x, 4, 3, 1, 'D')
+  }
+  for (const y of [6, 10]) {
+    rect(0, y, 16, 2, 'D')
+    rect(0, y + 1, 16, 1, 'B')
+  }
+})
+const wood_bench_side = art(16, ({ rect }) => {
+  rect(11, 2, 3, 11, 'B')
+  rect(11, 2, 1, 11, 'D')
+  rect(3, 8, 9, 3, 'D')
+  rect(3, 8, 9, 1, 'S')
+  rect(3, 11, 2, 4, 'E')
+  rect(11, 13, 2, 2, 'E')
+})
+const wood_bench_back = art(16, ({ rect }) => {
+  rect(2, 4, 12, 3, 'S')
+  rect(1, 7, 14, 3, 'D')
+  rect(1, 9, 14, 1, 'B')
+  rect(2, 10, 12, 2, 'B')
+  rect(2, 12, 2, 3, 'E')
+  rect(12, 12, 2, 3, 'E')
+})
+
 export const structures = {
+  wooden_fence_side,
+  wooden_fence_back,
+  wood_bench_side,
+  wood_bench_back,
   sawmill: [
     '................',
     '................',

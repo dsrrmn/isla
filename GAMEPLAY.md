@@ -10,8 +10,8 @@ Coordinates run from `(0,0)` top-left to `(63,63)` bottom-right. The world is di
 
 ### Starter Cove (plots 7,7 / 8,7 / 7,8 / 8,8: x 28..35, y 28..35, open at start)
 - **Layout:** open grass ringed by nodes, with a 6x6 middle left free for building. Sand only appears on the shore.
-- **Fixed Props:** Shared Wooden Signboard at `(31,29)`, Harvest Chest at `(32,29)`.
-- **Stations:** Sawmill `(29,30)`, Kiln `(29,32)`, Workbench `(34,30)` (movable).
+- **Stations:** Sawmill `(29,30)`, Kiln `(29,32)`, Workbench `(34,30)`, Shared Wooden Signboard
+  `(31,29)`, Harvest Chest `(32,29)`. All movable, never removable.
 - **Starter Nodes:** 3 Driftwood Palms, 3 Pebble Boulders, 2 Tide Pools.
 
 ### Regions
@@ -36,7 +36,7 @@ Four smaller islets sit in the deep ocean, each joined to the main island by a s
 - **Progress Bar:** A bar above the avatar shows progress and seconds left, from node HP, tool damage, swing speed and pending critical rings.
 - **Critical Harvest Rhythm:** Every 4th swing spawns a shrinking pixel ring over the node. Tapping when the ring aligns with the center triggers a **Critical Harvest** (`3x yield`, gold pixel burst, chime). The ring is always manual; auto-harvest waits while it is open and continues afterwards.
 - **Walk to Interact:** The chest, signboard and stations act only once the avatar arrives beside them.
-- **Node HP & Respawn:** Nodes start with `5 HP`. Depleted nodes leave a stump/rubble sprite and respawn in `8-15 seconds`.
+- **Node HP:** `5 HP`; rocks and iron caves `10`; fish spots `4-6` catches. See 4e for what comes back.
 - **4 Upgradeable Tool Tracks (Workbench):**
   1. **Axe** (Wood, Bamboo)
   2. **Pickaxe** (Stone, Clay, Iron, Obsidian)
@@ -119,7 +119,7 @@ POIs stand on the outer plots, seen only as faint shapes through the mist until 
 | Watchtower | 2 | 30 Planks + 30 Cut Stone | Clears the 3x3 plots centred on its plot, free |
 | Ancient Waystone | 3 | 5 Planks + 15 Cut Stone | Fast travel: from a repaired stone, or by tapping one on the minimap (needs two repaired) |
 | Old Windmill | 2 | 40 Planks + 15 Cut Stone | Sawmill and Kiln +25% speed each, stacking with Together Mode |
-| Collapsed Pier | 1 | 100 Wood + 25 Planks | Fishing spot with 1.5x fish and half the respawn time |
+| Collapsed Pier | 1 | 100 Wood + 25 Planks | A rich fishing spot: 50% more fish |
 | Broken Bridge | 1 | 80 Wood + 30 Planks + 10 Cut Stone | Plank walkway over 5 water tiles to the cut-off islet |
 
 ---
@@ -151,6 +151,65 @@ Not on the island at the start. **Build > Landmarks > Island Cabin** costs 40 Pl
 | Coffee Maker | 1x1 | 4 Cut Stone | 5 |
 | Standing Lamp (glows at night) | 1x1 | 2 Planks + 2 Cut Stone | 5 |
 | Retro Radio (tap for a chime loop) | 1x1 | 3 Planks + 3 Cut Stone | 8 |
+
+---
+
+## 4e. Finite and Replantable Resources
+| Node | When emptied | Drops besides the harvest | Comes back |
+| :--- | :--- | :--- | :--- |
+| Palm, Pine | open land | 1-2 Saplings | plant a Sapling (palm, 10 min) |
+| Bamboo | open land | 1-2 Bamboo Shoots | plant a Shoot (bamboo, 5 min) |
+| Rock, Iron Cave | open land | none | never; Deep Quarry comes in Step F |
+| Tide Pool, Coral Reef, repaired Pier | quiet "fished out" water | 1 Fish Fry | tap it with a Fish Fry |
+| Berry Bush, Clay, Obsidian, Crystal, Crater | stump or rubble | none | by itself in 8-15s |
+
+- Plant from **Build > Garden** on open grass or sand. Planted crops have three stages (planted,
+  growing, mature), run on timestamps and never wilt.
+- **Coastal casting:** tap open water beside land, or a fished-out spot. A quarter fish per swing,
+  no limit.
+- **Rotation:** the Rotate button or `R` while placing, moving or with an item picked. Cabin 2x1
+  furniture swaps width and height; rugs and wall items do not turn.
+- The Crab Miner costs 30 wood and no stone.
+
+---
+
+## 4f. Farming
+- **Tools** (Workbench, bought once): Hoe (15 wood), Watering Can (4 planks, 10 waterings, refilled at
+  any water, tide pool or Stone Well).
+- **Hold Item** slot, bottom left: what you hold decides what a tap does.
+- **Wild Tall Grass** covers patches of grassland. Tap it to cut it, holding anything
+  but the Watering Can or Compost. It gives Wheat Seeds (always, if you have none), sometimes a
+  Carrot, Potato, Pumpkin Seeds or Melon Seeds. It does not grow back.
+- **Till** open grass or highland with the Hoe; tap empty soil with the Hoe again to undo.
+- **Water:** soil within 4 tiles of water or a Stone Well stays wet. The can keeps it wet 10 minutes.
+  Wet soil grows at full speed, dry at 35%. Crops never wilt. Together Mode doubles growth.
+
+| Crop | Planted from | Wet time | Harvest |
+| :--- | :--- | :--- | :--- |
+| Wheat | Wheat Seeds | 4 min | 1 Wheat + 1-2 Seeds |
+| Carrot | Carrot | 5 min | 2-3 |
+| Potato | Potato | 6 min | 2-3 |
+| Pumpkin | Pumpkin Seeds | 10 min | 1 (4 Seeds at the Workbench) |
+| Melon | Melon Seeds | 10 min | 3-5 Slices (1 Slice makes 1 Seed) |
+
+- **Rich Compost** is the fertilizer: 4 Wheat at the Workbench, or from pigs. It advances a crop,
+  sapling or shoot by 1-2 stages.
+- Carrots, potatoes, pumpkin seeds and melon seeds also come from caches.
+
+## 4g. Animals
+| Animal | Follows and eats | Gives |
+| :--- | :--- | :--- |
+| Cow | Wheat | Milk |
+| Chicken | Wheat, Pumpkin or Melon Seeds | Egg |
+| Pig | Carrot, Potato | Truffle + Rich Compost |
+
+- Wild animals wait on fixed spots and appear as their plots are bought; a starter herd is close by.
+- Held food within 5 tiles makes them follow. Fences, buildings and water stop them. A **Fence Gate**
+  (6 wood) lets players through; only an animal that is following can use it, and only while it is open.
+- Feeding gives 30s of love and 30 min of happiness. Two loved adults of a kind within 3 tiles have a
+  baby (adult after 10 min, 10 min rest for the parents, at most 60 animals).
+- A happy adult makes one drop every 5 min and holds up to 3. Tap the animal to collect.
+- Nothing hurts or removes an animal.
 
 ---
 

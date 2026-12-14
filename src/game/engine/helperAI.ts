@@ -1,14 +1,13 @@
 /** Cosmetic helper roaming: chest -> matching node -> chest. Loot comes from timestamps only. */
 import { HELPERS, type HelperId } from '../config/economy.ts'
-import { tiles, type Point } from '../config/mapLayout.ts'
-import type { NodeState, World } from './world.ts'
+import type { Point } from '../config/mapLayout.ts'
+import { isMature, type NodeState, type World } from './world.ts'
 
 const SPEED = 1.7 // tiles per second
 const WORK_TIME = 2.4
 const REST_TIME = 1.2
 /** Helpers stay near home, so their trips stay short on the big map. */
 const RANGE = 12
-const chest = tiles.find((t) => t.prop === 'harvest_chest')!
 
 const beside = (a: Point) => (p: Point) => Math.abs(p.x - a.x) + Math.abs(p.y - a.y) === 1
 
@@ -23,6 +22,7 @@ export interface HelperActor extends Point {
 }
 
 export function createHelper(id: HelperId, world: World): HelperActor {
+  const { chest } = world
   const home = [[0, 1], [-1, 0], [1, 0]]
     .map(([dx, dy]) => ({ x: chest.x + dx, y: chest.y + dy }))
     .find((p) => world.canWalk(p.x, p.y)) ?? { x: chest.x, y: chest.y + 1 }
@@ -52,6 +52,8 @@ export function stepHelper(
   }
 
   helper.walkTime = 0
+  // read every time: the chest can be moved at any moment
+  const { chest } = world
   if (helper.mode === 'out') {
     helper.mode = 'work'
     helper.timer = WORK_TIME
@@ -61,6 +63,14 @@ export function stepHelper(
     return null
   }
   if (helper.mode === 'back') {
+    // the chest may have moved while walking back
+    if (!beside(chest)(helper)) {
+      const path = world.route(helper, beside(chest))
+      if (path?.length) {
+        helper.path = path
+        return null
+      }
+    }
     helper.mode = 'rest'
     helper.timer = REST_TIME
   }
@@ -79,6 +89,7 @@ export function stepHelper(
     const targets = world.nodes.filter(
       (n) =>
         n.hp > 0 &&
+        isMature(n) &&
         Math.abs(n.x - chest.x) <= RANGE &&
         Math.abs(n.y - chest.y) <= RANGE &&
         world.isOpen(n.x, n.y) &&
