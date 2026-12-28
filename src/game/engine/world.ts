@@ -122,6 +122,8 @@ export type Visit =
   | `building:${number},${number}`
   /** Step G active fishing cast target */
   | `fish:${number},${number}`
+  /** Step N crop sign picker target */
+  | `cropSign:${number},${number}`
 
 export type WorldEvent =
   | { type: 'hit'; node: NodeState; amount: number; crit: boolean }
