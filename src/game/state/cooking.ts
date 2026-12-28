@@ -25,7 +25,7 @@ import {
   type ExtraHelperId,
   type HelperPerkKey,
 } from '../config/extraHelpers.ts'
-import { addResources, canAfford, cleanSign, type SaveData } from './rules.ts'
+import { addResources, canAfford, cleanSign, extraAccrued, type SaveData } from './rules.ts'
 import type { Cost } from '../config/economy.ts'
 
 export interface PantrySlot {
@@ -140,12 +140,20 @@ export function applyExtraHelpersAndCooking(
       const cost = current ? def.upgrade(current) : def.hire
       const paid = spend(save, cost)
       if (!paid) return null
+      const nextSince = { ...(paid.extraHelperSince ?? {}) }
+      const nextBanked = { ...(paid.extraHelperBanked ?? {}) }
+      if (action.id === 'capybara' || action.id === 'fisher_cat') {
+        nextBanked[action.id] = current > 0 ? extraAccrued(paid, action.id, now) : 0
+        nextSince[action.id] = now
+      }
       return {
         ...paid,
         extraHelpers: {
           ...(paid.extraHelpers ?? { capybara: 0, fisher_cat: 0, tinker_raccoon: 0 }),
           [action.id]: current + 1,
         },
+        extraHelperSince: nextSince,
+        extraHelperBanked: nextBanked,
       }
     }
     case 'setHelperPerk': {

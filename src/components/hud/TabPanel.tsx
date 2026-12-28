@@ -16,7 +16,7 @@ import {
   type ToolId,
 } from '../../game/config/economy.ts'
 import { lookupDish } from '../../game/state/cooking.ts'
-import { EXTRA_HELPER_IDS } from '../../game/config/extraHelpers.ts'
+import { EXTRA_HELPER_IDS, EXTRA_HELPERS } from '../../game/config/extraHelpers.ts'
 import { PLOT_IDS, POIS } from '../../game/config/mapLayout.ts'
 import {
   LIGHT_CHOICES,
@@ -24,7 +24,7 @@ import {
   setLightChoice,
   subscribeLight,
 } from '../../game/engine/lighting.ts'
-import { accrued, cozyScore, helperRate, isStructure } from '../../game/state/rules.ts'
+import { accrued, cozyScore, extraAccrued, helperRate, isStructure } from '../../game/state/rules.ts'
 import { setAvatar, useIslaStore } from '../../game/state/useIslaStore.ts'
 import { HelpModal } from '../modals/HelpModal.tsx'
 import { BuildTab } from './BuildTab.tsx'
@@ -87,6 +87,12 @@ function IslandTab() {
     if (!lvl) continue
     chestCur += accrued(save, id, now)
     chestCap += helperRate(lvl, id) * capHours
+  }
+  for (const id of ['capybara', 'fisher_cat'] as const) {
+    const lvl = save.extraHelpers?.[id] ?? 0
+    if (!lvl) continue
+    chestCur += extraAccrued(save, id, now)
+    chestCap += EXTRA_HELPERS[id].rates[Math.min(lvl, 5) - 1] * capHours
   }
   const chestPct = chestCap > 0 ? Math.min(100, Math.round((chestCur / chestCap) * 100)) : 0
   const activeFood = (save.foodBuffs ?? []).filter((b) => b.endsAt > now).slice(0, 2)

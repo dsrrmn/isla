@@ -4949,6 +4949,11 @@ grant execute on function public.sell_good(text, int) to authenticated;
 alter table public.islands alter column map_version set default 14;
 update public.islands set map_version = 14 where map_version = 13;
 
+-- Track accrual for Ranch Capybara & Fisher Cat Harvest Chest drops
+alter table public.islands
+  add column if not exists extra_helper_since jsonb not null default '{}'::jsonb,
+  add column if not exists extra_helper_banked jsonb not null default '{}'::jsonb;
+
 -- Updated isla_state so decor rows include auto_recipe_key for the Auto-Queue UI
 create or replace function public.isla_state(p_island uuid) returns jsonb
 language sql stable security definer set search_path = public as $$
@@ -4983,6 +4988,8 @@ language sql stable security definer set search_path = public as $$
       'production_storage', i.production_storage,
       'buffs', i.buffs,
       'extra_helpers', i.extra_helpers,
+      'extra_helper_since', i.extra_helper_since,
+      'extra_helper_banked', i.extra_helper_banked,
       'helper_perks', i.helper_perks,
       'cooking_mastery', i.cooking_mastery,
       'pantry', i.pantry,
@@ -5064,10 +5071,91 @@ begin
   perform isla_pay(v_island.id, v_cost);
   update islands set
     extra_helpers = jsonb_set(extra_helpers, array[p_id], to_jsonb(v_cur + 1)),
+    extra_helper_since = case when p_id in ('capybara', 'fisher_cat')
+      then jsonb_set(extra_helper_since, array[p_id], to_jsonb(isla_ms(now())))
+      else extra_helper_since end,
     updated_at = now()
   where id = v_island.id;
   return isla_state(v_island.id);
 end $$;
+
+-- Collect Harvest Chest including Ranch Capybara (milk/egg/truffle/compost) & Fisher Cat (fish)
+create or replace function public.collect_harvest_chest() returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_island islands := isla_lock_island();
+  h island_helpers;
+  v_total double precision;
+  v_whole bigint;
+  v_loot jsonb := '{}';
+  v_cap_hrs double precision := (isla_config()->'chestHours'->>(coalesce((v_island.landmarks->>'lighthouse')::int, 0)))::float;
+  v_extra_id text;
+  v_lvl int;
+  v_perk boolean;
+  v_since bigint;
+  v_banked double precision;
+  v_rate double precision;
+  v_hrs double precision;
+  v_each bigint;
+  v_rem bigint;
+  v_drops text[] := array['milk', 'egg', 'truffle', 'compost'];
+  v_idx int;
+  v_since_map jsonb := coalesce(v_island.extra_helper_since, '{}'::jsonb);
+  v_banked_map jsonb := coalesce(v_island.extra_helper_banked, '{}'::jsonb);
+begin
+  for h in select * from island_helpers where island_id = v_island.id loop
+    v_total := isla_accrued(h);
+    v_whole := floor(v_total + 1e-6);
+    if v_whole > 0 then
+      v_loot := isla_add(v_loot,
+        jsonb_build_object(isla_config()->'helpers'->h.helper_type->>'resource', v_whole), 1);
+    end if;
+    update island_helpers set banked = greatest(0, v_total - v_whole), last_collected_at = now()
+      where id = h.id;
+  end loop;
+
+  foreach v_extra_id in array array['capybara', 'fisher_cat'] loop
+    v_lvl := coalesce((v_island.extra_helpers->>v_extra_id)::int, 0);
+    if v_lvl < 1 then continue; end if;
+    v_perk := coalesce((v_island.helper_perks->>(case when v_extra_id = 'capybara' then 'capybaraTend' else 'fisherCast' end))::boolean, true);
+    v_banked := coalesce((v_banked_map->>v_extra_id)::float, 0);
+    v_since := coalesce((v_since_map->>v_extra_id)::bigint, isla_ms(now()));
+    if v_perk then
+      v_rate := (isla_cooking_config()->'extraHelpers'->v_extra_id->'rates'->>(least(v_lvl, 5) - 1))::float;
+      v_hrs := greatest(0, isla_ms(now()) - v_since) / 3600000.0;
+      v_total := least(v_rate * v_cap_hrs, v_banked + v_rate * v_hrs);
+    else
+      v_total := v_banked;
+    end if;
+    v_whole := floor(v_total + 1e-6);
+    if v_whole > 0 then
+      if v_extra_id = 'fisher_cat' then
+        v_loot := isla_add(v_loot, jsonb_build_object('fish', v_whole), 1);
+      else
+        v_each := v_whole / 4;
+        v_rem := v_whole % 4;
+        for v_idx in 1..4 loop
+          if (v_each + case when (v_idx - 1) < v_rem then 1 else 0 end) > 0 then
+            v_loot := isla_add(v_loot, jsonb_build_object(v_drops[v_idx], v_each + case when (v_idx - 1) < v_rem then 1 else 0 end), 1);
+          end if;
+        end loop;
+      end if;
+    end if;
+    v_banked_map := jsonb_set(v_banked_map, array[v_extra_id], to_jsonb(greatest(0, v_total - v_whole)));
+    v_since_map := jsonb_set(v_since_map, array[v_extra_id], to_jsonb(isla_ms(now())));
+  end loop;
+
+  if v_loot = '{}'::jsonb then raise exception 'NOT_ALLOWED'; end if;
+  update islands set
+    resources = isla_add(resources, v_loot, 1),
+    extra_helper_since = v_since_map,
+    extra_helper_banked = v_banked_map,
+    updated_at = now()
+  where id = v_island.id;
+  return isla_state(v_island.id);
+end $$;
+revoke execute on function public.collect_harvest_chest() from public, anon;
+grant execute on function public.collect_harvest_chest() to authenticated;
 
 -- Fix set_helper_perk so tinkerAuto can be toggled online
 create or replace function public.set_helper_perk(p_key text, p_on boolean) returns jsonb

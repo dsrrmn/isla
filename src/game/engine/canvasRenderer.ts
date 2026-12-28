@@ -251,7 +251,6 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
   let placement: Placement | null = null
   let selected: string | null = null
   let hovered: string | null = null
-  let hoverEntity: { x: number; y: number; w: number; h: number; label: string } | null = null
   let time = 0
   /** swing count and target sent to the partner */
   let swings = 0
@@ -459,12 +458,8 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
     }
     if (press?.id !== e.pointerId) {
       if (e.pointerType === 'mouse' && e.buttons === 0) {
-        const lp = toLogical(e)
-        const tx = Math.floor(lp.x / TILE)
-        const ty = Math.floor(lp.y / TILE)
-        const plot = tileUnder(lp)?.plot
+        const plot = tileUnder(toLogical(e))?.plot
         hovered = !placement && !inside() && plot && buyable.has(plot) ? plot : null
-        hoverEntity = !placement && !inside() && !hovered ? findHoverEntity(tx, ty) : null
       }
       return
     }
@@ -540,7 +535,6 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
   const noMenu = (e: Event) => e.preventDefault()
   const onLeave = () => {
     hovered = null
-    hoverEntity = null
   }
   const onBlur = () => {
     press = null
@@ -1165,7 +1159,7 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
     const x = b.x * TILE
     const y = b.y * TILE
     const art = atlas.structures[b.id]
-    sprite(art.canvas, x, y)
+    turnedSprite(atlas.structures, b.id, art, b.rot, x, y)
     const isShelter = !(b.id in EXTRA_STATIONS) && (def.stationType === 'barn' || def.stationType === 'coop')
     if (isShelter) {
       const ready = shelterNearbyAnimals(save, def.stationType as 'barn' | 'coop', b).some(
@@ -1461,74 +1455,6 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
   }
 
   /** Pulsing outline on the plot under the mouse or awaiting confirmation. */
-  /** Finds an interactable structure, building, animal, sapling, or POI on tile (tx, ty). */
-  function findHoverEntity(tx: number, ty: number): { x: number; y: number; w: number; h: number; label: string } | null {
-    if (!world.isOpen(tx, ty)) return null
-    const animal = world.herd.actors.find((a) => Math.round(a.x) === tx && Math.round(a.y) === ty)
-    if (animal) {
-      return {
-        x: Math.round(animal.x * TILE),
-        y: Math.round(animal.y * TILE),
-        w: TILE,
-        h: TILE,
-        label: animal.record.name || animal.kind[0].toUpperCase() + animal.kind.slice(1),
-      }
-    }
-    const b = save.productionBuildings.find((p) => {
-      const m = buildingMeta(p.id)
-      return tx >= p.x && tx < p.x + m.w && ty >= p.y && ty < p.y + m.h
-    })
-    if (b) {
-      const m = buildingMeta(b.id)
-      return { x: b.x * TILE, y: b.y * TILE, w: m.w * TILE, h: m.h * TILE, label: m.name }
-    }
-    const st = placedItems(save).find((p) => p.x === tx && p.y === ty)
-    if (st) {
-      return { x: st.x * TILE, y: st.y * TILE, w: TILE, h: TILE, label: ITEMS[st.id]?.name ?? st.id }
-    }
-    const node = world.nodeAt(tx, ty)
-    if (node && node.hp > 0 && !isMature(node)) {
-      return {
-        x: node.x * TILE,
-        y: node.y * TILE,
-        w: TILE,
-        h: TILE,
-        label: node.kind === 'bamboo' ? 'Bamboo Shoot' : 'Palm Sapling',
-      }
-    }
-    const poi = POIS.find((p) => tx >= p.x && tx < p.x + p.w && ty >= p.y && ty < p.y + p.h)
-    if (poi) {
-      return { x: poi.x * TILE, y: poi.y * TILE, w: poi.w * TILE, h: poi.h * TILE, label: poi.id.replace(/_/g, ' ') }
-    }
-    return null
-  }
-
-  /** Subtle pixel outline & floating desktop label for hovered interactables. */
-  function drawHoverEntity(): void {
-    if (!hoverEntity || inside()) return
-    const { x, y, w, h, label } = hoverEntity
-    px(PALETTE.Y, x, y, w, 1)
-    px(PALETTE.Y, x, y + h - 1, w, 1)
-    px(PALETTE.Y, x, y, 1, h)
-    px(PALETTE.Y, x + w - 1, y, 1, h)
-    const dpr = Number(canvas.dataset.dpr) || 1
-    const size = Math.round(9 * dpr)
-    const sx = Math.round(offX + (x + w / 2 + shift()) * scale)
-    const sy = Math.round(offY + y * scale - size - 8)
-    ctx.save()
-    ctx.setTransform(1, 0, 0, 1, 0, 0)
-    ctx.font = `${size}px Silkscreen, monospace`
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'top'
-    const pad = Math.round(4 * dpr)
-    const tw = ctx.measureText(label).width + pad * 2
-    ctx.fillStyle = PALETTE.K
-    ctx.fillRect(Math.round(sx - tw / 2), sy, Math.round(tw), size + 6)
-    ctx.fillStyle = PALETTE.W
-    ctx.fillText(label, sx, sy + 3)
-    ctx.restore()
-  }
-
   function drawSelection(tick: number): void {
     canvas.dataset.selected = selected ?? ''
     canvas.dataset.hovered = hovered ?? ''
@@ -1833,7 +1759,6 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
       drawFog()
       drawLight()
       drawSelection(tick)
-      drawHoverEntity()
       drawPlacement()
       drawRing()
       drawReelBar()

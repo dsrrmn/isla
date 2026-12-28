@@ -125,6 +125,8 @@ interface ServerState {
     pool_stock?: Record<string, number>
     /** missing until 008_helpers_and_cooking.sql has run */
     extra_helpers?: { capybara: number; fisher_cat: number; tinker_raccoon?: number }
+    extra_helper_since?: { capybara?: number; fisher_cat?: number }
+    extra_helper_banked?: { capybara?: number; fisher_cat?: number }
     helper_perks?: HelperPerks
     cooking_mastery?: Record<string, number>
     pantry?: Record<string, PantrySlot>
@@ -212,6 +214,14 @@ function toSave(state: ServerState): SaveData {
     capybara: island.extra_helpers.capybara ?? 0,
     fisher_cat: island.extra_helpers.fisher_cat ?? 0,
     tinker_raccoon: island.extra_helpers.tinker_raccoon ?? 0,
+  }
+  save.extraHelperSince = {
+    capybara: island.extra_helper_since?.capybara ? local(island.extra_helper_since.capybara) : Date.now(),
+    fisher_cat: island.extra_helper_since?.fisher_cat ? local(island.extra_helper_since.fisher_cat) : Date.now(),
+  }
+  save.extraHelperBanked = {
+    capybara: island.extra_helper_banked?.capybara ?? 0,
+    fisher_cat: island.extra_helper_banked?.fisher_cat ?? 0,
   }
   save.helperPerks = { ...defaultHelperPerks(), ...(island.helper_perks ?? {}) }
   save.cookingMastery = island.cooking_mastery ?? {}

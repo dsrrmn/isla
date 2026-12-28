@@ -76,6 +76,7 @@ import {
 import { applyFishing, type FishingAction } from './fishing.ts'
 import { applyStationOrUproot, type StationInstanceAction, type StationJobSlot } from './stations.ts'
 import { applyExpandedAction, type ExpandedAction } from './expandedRecipes.ts'
+import { EXTRA_HELPERS } from '../config/extraHelpers.ts'
 import {
   applyExtraHelpersAndCooking,
   defaultHelperPerks,
@@ -202,6 +203,9 @@ export interface SaveData {
   stationJobs?: Record<string, (StationJobSlot | null)[]>
   /** Step I: extra helpers, perk toggles, cooking mastery, shared pantry & table dishes */
   extraHelpers?: { capybara: number; fisher_cat: number; tinker_raccoon?: number }
+  /** Accrual tracking for Ranch Capybara & Fisher Cat Harvest Chest drops */
+  extraHelperSince?: { capybara?: number; fisher_cat?: number }
+  extraHelperBanked?: { capybara?: number; fisher_cat?: number }
   /** Step K: pinned auto-queue recipe per station uid */
   autoRecipes?: Record<string, string>
   helperPerks?: HelperPerks
@@ -295,6 +299,8 @@ export const defaultSave = (): SaveData => ({
   stationLevels: {},
   stationJobs: {},
   extraHelpers: { capybara: 0, fisher_cat: 0, tinker_raccoon: 0 },
+  extraHelperSince: {},
+  extraHelperBanked: {},
   autoRecipes: {},
   helperPerks: defaultHelperPerks(),
   cookingMastery: {},
@@ -474,11 +480,38 @@ export function accrued(save: SaveData, id: HelperId, now: number): number {
 // the epsilon keeps 29.999999999 from rounding down to 29
 const whole = (amount: number) => Math.floor(amount + 1e-6)
 
+export const CAPYBARA_DROPS = ['milk', 'egg', 'truffle', 'compost'] as const
+
+/** Uncollected loot of Ranch Capybara or Fisher Cat, capped at Harvest Chest capacity. */
+export function extraAccrued(save: SaveData, id: 'capybara' | 'fisher_cat', now: number): number {
+  const level = save.extraHelpers?.[id] ?? 0
+  if (!level) return 0
+  const perkOn = id === 'capybara' ? save.helperPerks?.capybaraTend !== false : save.helperPerks?.fisherCast !== false
+  const banked = save.extraHelperBanked?.[id] ?? 0
+  if (!perkOn) return banked
+  const since = save.extraHelperSince?.[id] ?? now
+  const rate = EXTRA_HELPERS[id].rates[Math.min(level, 5) - 1] * (1 + foodBuffBonus(save, 'helperSpeed', now))
+  const hours = Math.max(0, now - since) / 3_600_000
+  return Math.min(rate * CHEST_HOURS[save.lighthouse], banked + rate * hours)
+}
+
 export function chestLoot(save: SaveData, now: number): Cost {
   const loot: Cost = {}
   for (const id of HELPER_IDS) {
     const amount = whole(accrued(save, id, now))
     if (amount > 0) loot[HELPERS[id].resource] = (loot[HELPERS[id].resource] ?? 0) + amount
+  }
+  const fishTotal = whole(extraAccrued(save, 'fisher_cat', now))
+  if (fishTotal > 0) loot.fish = (loot.fish ?? 0) + fishTotal
+
+  const capyTotal = whole(extraAccrued(save, 'capybara', now))
+  if (capyTotal > 0) {
+    const each = Math.floor(capyTotal / CAPYBARA_DROPS.length)
+    const rem = capyTotal % CAPYBARA_DROPS.length
+    CAPYBARA_DROPS.forEach((key, idx) => {
+      const n = each + (idx < rem ? 1 : 0)
+      if (n > 0) loot[key] = (loot[key] ?? 0) + n
+    })
   }
   return loot
 }
@@ -602,7 +635,15 @@ export function applyAction(save: SaveData, action: Action, now: number): SaveDa
         const total = accrued(save, id, now)
         helpers[id] = { ...helpers[id], banked: Math.max(0, total - whole(total)), since: now }
       }
-      return { ...save, helpers, inventory: addResources(save.inventory, loot) }
+      const extraHelperSince = { ...(save.extraHelperSince ?? {}) }
+      const extraHelperBanked = { ...(save.extraHelperBanked ?? {}) }
+      for (const id of ['capybara', 'fisher_cat'] as const) {
+        if (!(save.extraHelpers?.[id] ?? 0)) continue
+        const total = extraAccrued(save, id, now)
+        extraHelperBanked[id] = Math.max(0, total - whole(total))
+        extraHelperSince[id] = now
+      }
+      return { ...save, helpers, extraHelperSince, extraHelperBanked, inventory: addResources(save.inventory, loot) }
     }
     case 'startCraft': {
       const recipe = RECIPES[action.recipe]
@@ -1001,6 +1042,14 @@ export function parseSave(raw: string | null, now: number): SaveData {
     capybara: Math.floor(number(data.extraHelpers?.capybara, 0, 5, 0)),
     fisher_cat: Math.floor(number(data.extraHelpers?.fisher_cat, 0, 5, 0)),
     tinker_raccoon: Math.floor(number(data.extraHelpers?.tinker_raccoon, 0, 5, 0)),
+  }
+  base.extraHelperSince = {
+    capybara: typeof data.extraHelperSince?.capybara === 'number' ? data.extraHelperSince.capybara : now,
+    fisher_cat: typeof data.extraHelperSince?.fisher_cat === 'number' ? data.extraHelperSince.fisher_cat : now,
+  }
+  base.extraHelperBanked = {
+    capybara: Math.max(0, number(data.extraHelperBanked?.capybara, 0, 1e6, 0)),
+    fisher_cat: Math.max(0, number(data.extraHelperBanked?.fisher_cat, 0, 1e6, 0)),
   }
   base.autoRecipes = data.autoRecipes && typeof data.autoRecipes === 'object' ? { ...data.autoRecipes } : {}
   base.helperPerks = { ...defaultHelperPerks(), ...(data.helperPerks ?? {}) }

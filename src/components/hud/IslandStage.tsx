@@ -252,11 +252,13 @@ export function IslandStage({
     picked && !inside && !pickedItem && !pickedBuilding ? nodeOn(save, picked.x, picked.y) : undefined
   const pickedFurniture = picked && inside ? cabinItemAt(save, picked.x, picked.y) : undefined
 
-  // what the Rotate button would turn: the picked item, else the one being placed or moved
+  // what the Rotate button would turn: the picked item/building, else the one being placed or moved
   const spinning = picked
-    ? !!pickedItem || (!!pickedFurniture && CABIN_ITEMS[pickedFurniture.id].layer === 'floor')
+    ? !!pickedItem || !!pickedBuilding || (!!pickedFurniture && CABIN_ITEMS[pickedFurniture.id].layer === 'floor')
     : mode?.type === 'place' ||
       mode?.type === 'move' ||
+      mode?.type === 'placeBuilding' ||
+      mode?.type === 'moveBuilding' ||
       ((mode?.type === 'placeIndoor' || mode?.type === 'moveIndoor') && CABIN_ITEMS[mode.item].layer === 'floor')
 
   async function rotate(): Promise<void> {
@@ -264,6 +266,15 @@ export function IslandStage({
     if (picked && pickedItem) {
       const rot = nextRotation(pickedItem.rot)
       await dispatch({ type: 'move', from: picked, x: pickedItem.x, y: pickedItem.y, rot })
+    } else if (picked && pickedBuilding) {
+      const rot = nextRotation(pickedBuilding.rot)
+      await dispatch({
+        type: 'moveBuilding',
+        from: { x: pickedBuilding.x, y: pickedBuilding.y },
+        x: pickedBuilding.x,
+        y: pickedBuilding.y,
+        rot,
+      })
     } else if (picked && pickedFurniture) {
       const { id, x, y } = pickedFurniture
       // skip the quarter turns that would not fit here
@@ -277,6 +288,8 @@ export function IslandStage({
     } else if (
       mode?.type === 'place' ||
       mode?.type === 'move' ||
+      mode?.type === 'placeBuilding' ||
+      mode?.type === 'moveBuilding' ||
       mode?.type === 'placeIndoor' ||
       mode?.type === 'moveIndoor'
     ) {
