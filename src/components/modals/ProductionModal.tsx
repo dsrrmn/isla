@@ -43,7 +43,7 @@ import {
 import { canAfford } from '../../game/state/rules.ts'
 import { dispatch, useIslaStore } from '../../game/state/useIslaStore.ts'
 import { CostList, Modal, PixelButton, useNow } from '../hud/ui.tsx'
-import { StationUpgradeBox } from './StationModal.tsx'
+import { AutoRecipePicker, StationUpgradeBox } from './StationModal.tsx'
 
 function WorkstationQueue({ uid, station }: { uid: string; station: ProductionStationType | 'sawmill' | 'kiln' | WorkstationId }) {
   const save = useIslaStore()
@@ -83,7 +83,6 @@ function WorkstationQueue({ uid, station }: { uid: string; station: ProductionSt
       minLevel: EXPANDED_RECIPES[id].minLevel,
     }))
   const recipes = [...baseRecipes, ...expanded]
-  const pinned = save.autoRecipes?.[uid] ?? ''
 
   const freeSlots = queue.filter((j) => j === null).length
 
@@ -133,30 +132,7 @@ function WorkstationQueue({ uid, station }: { uid: string; station: ProductionSt
         })}
       </div>
 
-      <div className="mb-2 flex flex-wrap items-center gap-2 border-b-2 border-bark/30 pb-1.5" data-auto-recipe={uid}>
-        <label className="font-bold" htmlFor={`auto-${uid}`}>
-          Auto-Queue (Tinker Raccoon):
-        </label>
-        <select
-          id={`auto-${uid}`}
-          className="min-h-11 min-w-0 flex-1 border-2 border-ink bg-foam px-1 text-xs text-ink"
-          value={pinned}
-          onChange={(e) =>
-            void dispatch({
-              type: 'setAutoRecipe',
-              uid,
-              recipe: e.target.value || null,
-            })
-          }
-        >
-          <option value="">None</option>
-          {recipes.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.label}
-            </option>
-          ))}
-        </select>
-      </div>
+      <AutoRecipePicker uid={uid} options={recipes} />
 
       <h3 className="mt-0 mb-1.5 text-xs">Recipes</h3>
       <div className="flex flex-col gap-1.5">

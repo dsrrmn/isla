@@ -1,4 +1,5 @@
 /** Opened on arrival at a station: the sawmill and kiln queues, or the workbench tools. */
+import { useState } from 'react'
 import { getAtlas } from '../../assets/atlas.ts'
 import * as sfx from '../../audio/sfx.ts'
 import {
@@ -79,18 +80,103 @@ export function StationUpgradeBox({ uid }: { uid: string }) {
   )
 }
 
+export interface AutoRecipeOption {
+  id: string
+  label: string
+  output: Partial<Record<Resource, number>>
+}
+
+/** Themed pixel-art Auto-Queue Recipe picker with output item sprites (replaces plain <select>). */
+export function AutoRecipePicker({
+  uid,
+  options,
+}: {
+  uid: string
+  options: AutoRecipeOption[]
+}) {
+  const save = useIslaStore()
+  const { uiIcons } = getAtlas()
+  const [open, setOpen] = useState(false)
+  const pinned = save.autoRecipes?.[uid] ?? ''
+  const selected = options.find((o) => o.id === pinned)
+
+  const iconFor = (opt?: AutoRecipeOption) => {
+    if (!opt) return null
+    const firstKey = Object.keys(opt.output)[0] as Resource | undefined
+    const icon = firstKey ? RESOURCES.find((r) => r.key === firstKey)?.icon : undefined
+    return icon ? uiIcons[icon].url : null
+  }
+
+  const pick = (recipe: string | null) => {
+    setOpen(false)
+    void dispatch({ type: 'setAutoRecipe', uid, recipe })
+  }
+
+  const selectedIcon = iconFor(selected)
+
+  return (
+    <div className="my-2 border-t-2 border-bark/30 pt-2" data-auto-recipe={uid}>
+      <div className="mb-1 text-[11px] font-bold">Auto-Queue (Tinker Raccoon)</div>
+      <button
+        type="button"
+        className={`frame ${selected ? 'frame-active' : 'frame-button'} flex min-h-11 w-full cursor-pointer items-center gap-2 px-2 text-left text-xs text-ink`}
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        {selectedIcon && <img className="pixelated shrink-0" src={selectedIcon} width={22} height={22} alt="" />}
+        <span className="min-w-0 flex-1 truncate">{selected ? selected.label : 'None (Off)'}</span>
+        <span className="shrink-0 text-[10px] opacity-80">{open ? 'Close' : 'Pick'}</span>
+      </button>
+      {open && (
+        <div
+          className="frame frame-panel mt-1.5 flex max-h-48 flex-col gap-1 overflow-y-auto overscroll-contain p-1"
+          role="listbox"
+          aria-label="Auto-Queue recipe options"
+        >
+          <button
+            type="button"
+            role="option"
+            aria-selected={!pinned}
+            className={`frame ${!pinned ? 'frame-active' : 'frame-button'} flex min-h-11 w-full cursor-pointer items-center gap-2 px-2 text-left text-xs text-ink`}
+            onClick={() => pick(null)}
+          >
+            <span className="min-w-0 flex-1">None (Off)</span>
+          </button>
+          {options.map((opt) => {
+            const url = iconFor(opt)
+            const active = opt.id === pinned
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                role="option"
+                aria-selected={active}
+                className={`frame ${active ? 'frame-active' : 'frame-button'} flex min-h-11 w-full cursor-pointer items-center gap-2 px-2 text-left text-xs text-ink`}
+                onClick={() => pick(opt.id)}
+              >
+                {url && <img className="pixelated shrink-0" src={url} width={22} height={22} alt="" />}
+                <span className="min-w-0 flex-1 truncate">{opt.label}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function Queue({ uid, recipe }: { uid: string; recipe: RecipeId }) {
   const save = useIslaStore()
   const queue = stationQueueOf(save, uid)
   const now = useNow(250, queue.some(Boolean))
   const { input, output, station } = RECIPES[recipe]
   const totalMs = stationDurationSeconds(save, uid, recipe) * 1000
-  const pinned = save.autoRecipes?.[uid] ?? ''
-  const autoOptions = [
-    { id: recipe, label: station === 'sawmill' ? 'Saw Planks' : 'Fire Cut Stone' },
+  const autoOptions: AutoRecipeOption[] = [
+    { id: recipe, label: station === 'sawmill' ? 'Saw Planks' : 'Fire Cut Stone', output },
     ...EXPANDED_RECIPE_IDS.filter((id) => EXPANDED_RECIPES[id].station === station).map((id) => ({
       id,
       label: EXPANDED_RECIPES[id].label,
+      output: EXPANDED_RECIPES[id].output,
     })),
   ]
 
@@ -137,30 +223,7 @@ function Queue({ uid, recipe }: { uid: string; recipe: RecipeId }) {
         {' to '}
         <CostList cost={output} />
       </PixelButton>
-      <div className="mt-2 flex flex-wrap items-center gap-2 border-t-2 border-bark/30 pt-2" data-auto-recipe={uid}>
-        <label className="font-bold" htmlFor={`auto-${uid}`}>
-          Auto-Queue (Tinker Raccoon):
-        </label>
-        <select
-          id={`auto-${uid}`}
-          className="min-h-11 min-w-0 flex-1 border-2 border-ink bg-foam px-1 text-xs text-ink"
-          value={pinned}
-          onChange={(e) =>
-            void dispatch({
-              type: 'setAutoRecipe',
-              uid,
-              recipe: e.target.value || null,
-            })
-          }
-        >
-          <option value="">None</option>
-          {autoOptions.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.label}
-            </option>
-          ))}
-        </select>
-      </div>
+      <AutoRecipePicker uid={uid} options={autoOptions} />
       <StationUpgradeBox uid={uid} />
     </>
   )

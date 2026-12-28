@@ -1,7 +1,7 @@
 /** Cosmetic helper roaming: chest -> matching node -> chest. Loot comes from timestamps only. */
 import { HELPERS, type HelperId } from '../config/economy.ts'
 import type { ExtraHelperId } from '../config/extraHelpers.ts'
-import type { Point } from '../config/mapLayout.ts'
+import { tileAt, type Point } from '../config/mapLayout.ts'
 import { isMature, type NodeState, type World } from './world.ts'
 
 export type AnyHelperId = HelperId | ExtraHelperId
@@ -141,20 +141,43 @@ export function stepHelper(
         (n) =>
           (n.kind === 'tide_pool' || n.kind === 'coral_reef') &&
           n.hp > 0 &&
-          Math.abs(n.x - chest.x) <= RANGE + 4 &&
-          Math.abs(n.y - chest.y) <= RANGE + 4 &&
           world.isOpen(n.x, n.y),
       )
       const pick = pools[Math.floor(random() * pools.length)]
-      const path = pick && world.route(helper, beside(pick))
-      if (pick && path) {
+      const poolPath = pick && world.route(helper, beside(pick))
+      if (pick && poolPath) {
         helper.node = pick
         helper.spot = { x: pick.x, y: pick.y }
         helper.status = pick.rich ? 'Fishing at Pier' : 'Fishing at Pool'
-        helper.path = path
+        helper.path = poolPath
+        helper.mode = 'out'
+        return null
+      }
+      // Fallback: walk to the nearest unlocked shoreline tile (land adjacent to water)
+      const shores: Point[] = []
+      for (let dy = -20; dy <= 20; dy++) {
+        for (let dx = -20; dx <= 20; dx++) {
+          const tx = chest.x + dx
+          const ty = chest.y + dy
+          const t = tileAt(tx, ty)
+          if (!t || !t.terrain.startsWith('water') || !world.isOpen(tx, ty)) continue
+          const hasLand = [[0, 1], [1, 0], [0, -1], [-1, 0]].some(([ox, oy]) => world.canWalk(tx + ox, ty + oy))
+          if (hasLand) shores.push({ x: tx, y: ty })
+        }
+      }
+      shores.sort(
+        (a, b) => Math.hypot(a.x - chest.x, a.y - chest.y) - Math.hypot(b.x - chest.x, b.y - chest.y),
+      )
+      const shore = shores[0]
+      const shorePath = shore && world.route(helper, beside(shore))
+      if (shore && shorePath) {
+        helper.node = null
+        helper.spot = shore
+        helper.status = 'Casting at Shore'
+        helper.path = shorePath
         helper.mode = 'out'
       } else {
-        helper.status = 'Casting at Shore'
+        helper.status = 'Waiting for Coast'
         helper.timer = REST_TIME
       }
       return null
