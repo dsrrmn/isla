@@ -40,9 +40,26 @@ export const EXTRA_HELPERS = {
     sprite: 'tinker_raccoon_0' as const,
     statusIdle: 'Managing Stations',
   },
+  sprout_frog: {
+    name: 'Sprout Frog',
+    role: 'Farming Helper',
+    perkLabel: 'Harvests ripe crops, waters dry soil & replants Crop Sign patches.',
+    rates: [20, 32, 46, 64, 88],
+    hire: { wood: 45, planks: 16, stone: 10 } as Cost,
+    upgrade: (level: number): Cost => ({ planks: 8 * level, cutStone: 6 * level }),
+    sprite: 'sprout_frog_0' as const,
+    statusIdle: 'Tending Crops',
+  },
 } as const
 
 export type ExtraHelperId = keyof typeof EXTRA_HELPERS
 export const EXTRA_HELPER_IDS = Object.keys(EXTRA_HELPERS) as ExtraHelperId[]
 
-export type HelperPerkKey = 'timberReplant' | 'crabBoost' | 'capybaraTend' | 'fisherCast' | 'tinkerAuto'
+export type HelperPerkKey =
+  | 'timberReplant'
+  | 'crabBoost'
+  | 'capybaraTend'
+  | 'fisherCast'
+  | 'tinkerAuto'
+  | 'frogPlant'
+  | 'frogWater'

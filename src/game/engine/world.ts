@@ -321,6 +321,21 @@ export class World {
     ]
   }
 
+  /** Farmland tiles with a short status label for Sprout Frog routing. */
+  getFarmland(): (Point & { label: string })[] {
+    if (!this.save) return []
+    const out: (Point & { label: string })[] = []
+    for (const c of this.save.plantedCrops) {
+      out.push({ x: c.x, y: c.y, label: `Tending ${c.kind}` })
+    }
+    for (const f of this.save.farmlandTiles) {
+      if (!out.some((o) => o.x === f.x && o.y === f.y)) {
+        out.push({ x: f.x, y: f.y, label: 'Watering Soil' })
+      }
+    }
+    return out
+  }
+
   /** What the animals walk on. Fences and solid things stop them; gates stop all but a follower. */
   get ground(): Ground {
     return {
@@ -540,6 +555,9 @@ export class World {
       buildingFootprint(p.id, p.x, p.y, p.rot).some((t) => t.x === x && t.y === y),
     )
     if (b) return `building:${b.x},${b.y}`
+    if (this.save?.placedDecor.some((d) => d.id === 'crop_sign' && d.x === x && d.y === y)) {
+      return `cropSign:${x},${y}`
+    }
     const poi = this.visitablePoi(x, y)
     if (poi) return `poi:${poi.id}`
     const id = this.stations.find((p) => p.x === x && p.y === y)?.id

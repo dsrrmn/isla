@@ -63,6 +63,7 @@ import { CoopOverlay } from './CoopOverlay.tsx'
 import { HoldSlot } from './HoldSlot.tsx'
 import { Minimap } from './Minimap.tsx'
 import { BagModal } from '../modals/BagModal.tsx'
+import { CropSignModal } from '../modals/CropSignModal.tsx'
 import { BlueprintModal, RepairModal } from '../modals/PoiModal.tsx'
 import { CookingModal } from '../modals/CookingModal.tsx'
 import { ProductionModal } from '../modals/ProductionModal.tsx'
@@ -223,6 +224,7 @@ export function IslandStage({
   const [station, setStation] = useState<StationId | null>(null)
   const [building, setBuilding] = useState<{ id: PlaceableBuildingId; uid: string; x: number; y: number } | null>(null)
   const [cookingLevel, setCookingLevel] = useState<number | null>(null)
+  const [cropSignKey, setCropSignKey] = useState<string | null>(null)
   const [bagOpen, setBagOpen] = useState(false)
   const muted = useSyncExternalStore(sfx.subscribeMuted, sfx.isMuted)
   const anyFood = (save.foodBuffs ?? []).some((b) => b.endsAt > Date.now())
@@ -411,6 +413,9 @@ export function IslandStage({
           const [x, y] = event.target.slice(6).split(',').map(Number)
           void chore(engine, x, y)
         } else if (event.target.startsWith('animal:')) void tend(engine, event.target.slice(7))
+        else if (event.target.startsWith('cropSign:')) {
+          setCropSignKey(event.target.slice(9))
+        }
         else if (event.target.startsWith('building:')) {
           const [bx, by] = event.target.slice(9).split(',').map(Number)
           const found = buildingAt(getIslaState(), bx, by)
@@ -510,6 +515,12 @@ export function IslandStage({
         void dispatch({ type: 'plant', kind, x: rx, y: ry }).then((ok) => {
           if (ok) engineRef.current?.sparkle({ x: rx, y: ry })
         })
+      },
+      onFrogArrive() {
+        const cur = getIslaState()
+        if ((cur.extraHelpers?.sprout_frog ?? 0) > 0) {
+          void dispatch({ type: 'runSproutFrogCycle' })
+        }
       },
       onFishing(ev: FishingEvent) {
         if (ev.type === 'bite') {
@@ -665,80 +676,86 @@ export function IslandStage({
                 : 'Island map. Tap a resource to harvest it, drag to look around.'
             }
           />
-          <div className="pointer-events-auto absolute top-1.5 right-1.5 z-20 flex items-center gap-1">
-            {!mode && !inside && (save.tools.fishing_rod ?? 0) > 0 && (
+          {/* Unified top overlay flex row so status badges and action buttons never overlap */}
+          <div className="pointer-events-none absolute top-1.5 right-1.5 left-1.5 z-20 flex items-start justify-between gap-2">
+            <div className="flex min-w-0 flex-col items-start gap-1">
+              <CoopOverlay self={self} onClose={closeWheel} />
+              {activeFood.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {activeFood.map((b) => {
+                    const def = lookupDish(b.dishId)
+                    if (!def) return null
+                    const mins = Math.max(1, Math.ceil((b.endsAt - buffNow) / 60_000))
+                    return (
+                      <span
+                        key={b.dishId}
+                        className="frame frame-active inline-flex shrink-0 items-center gap-0.5 px-1 py-0 text-[10px] text-ink"
+                        title={`${def.name}: ${def.buffLabel}`}
+                      >
+                        <img
+                          className="pixelated"
+                          src={getAtlas().uiIcons[def.icon as keyof ReturnType<typeof getAtlas>['uiIcons']].url}
+                          width={14}
+                          height={14}
+                          alt=""
+                        />
+                        <span>
+                          {b.star ? '*' : ''}
+                          {mins}m
+                        </span>
+                      </span>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+            <div className="pointer-events-auto flex shrink-0 items-center gap-1">
+              {!mode && !inside && (save.tools.fishing_rod ?? 0) > 0 && (
+                <button
+                  type="button"
+                  className={`frame ${useBait && save.inventory.bait > 0 ? 'frame-active' : 'frame-button'} flex size-9 shrink-0 cursor-pointer items-center justify-center gap-0.5 p-0 text-[10px] text-ink desk:size-11`}
+                  aria-pressed={useBait && save.inventory.bait > 0}
+                  onClick={() => setUseBait((b) => !b)}
+                  title="Toggle Fishing Bait (-35% wait, higher rare odds)"
+                >
+                  <img className="pixelated" src={getAtlas().uiIcons.icon_bait.url} width={16} height={16} alt="" />
+                  <span>{save.inventory.bait}</span>
+                </button>
+              )}
               <button
                 type="button"
-                className={`frame ${useBait && save.inventory.bait > 0 ? 'frame-active' : 'frame-button'} flex size-10 cursor-pointer items-center justify-center gap-0.5 p-0 text-[10px] text-ink desk:size-11`}
-                aria-pressed={useBait && save.inventory.bait > 0}
-                onClick={() => setUseBait((b) => !b)}
-                title="Toggle Fishing Bait (-35% wait, higher rare odds)"
+                className="frame frame-button grid size-9 shrink-0 cursor-pointer place-items-center p-0 desk:size-11"
+                aria-label="Open Resource Bag"
+                onClick={() => setBagOpen(true)}
+                data-bag-toggle
               >
-                <img className="pixelated" src={getAtlas().uiIcons.icon_bait.url} width={18} height={18} alt="" />
-                <span>{save.inventory.bait}</span>
+                <img className="pixelated" src={getAtlas().uiIcons.icon_bag.url} width={20} height={20} alt="" />
               </button>
-            )}
-            <button
-              type="button"
-              className="frame frame-button grid size-10 cursor-pointer place-items-center p-0 desk:size-11"
-              aria-label="Open Resource Bag"
-              onClick={() => setBagOpen(true)}
-              data-bag-toggle
-            >
-              <img className="pixelated" src={getAtlas().uiIcons.icon_bag.url} width={22} height={22} alt="" />
-            </button>
-            <button
-              type="button"
-              data-audio-toggle
-              className="frame frame-button grid size-10 cursor-pointer place-items-center p-0 desk:size-11"
-              onClick={sfx.toggleMuted}
-              aria-label={muted ? 'Turn sound on' : 'Turn sound off'}
-            >
-              <img
-                className="pixelated"
-                src={(muted ? getAtlas().uiIcons.icon_sound_off : getAtlas().uiIcons.icon_sound_on).url}
-                width={22}
-                height={22}
-                alt=""
-              />
-            </button>
-            <button
-              type="button"
-              className="frame frame-button grid size-10 cursor-pointer place-items-center p-0 desk:size-11"
-              aria-label="Center on your islander"
-              onClick={() => engineRef.current?.recenter()}
-            >
-              <img className="pixelated" src={getAtlas().uiIcons.icon_recenter.url} width={22} height={22} alt="" />
-            </button>
-          </div>
-          {activeFood.length > 0 && (
-            <div className="pointer-events-none absolute top-14 left-1.5 z-10 flex flex-wrap gap-1 desk:top-16">
-              {activeFood.map((b) => {
-                const def = lookupDish(b.dishId)
-                if (!def) return null
-                const mins = Math.max(1, Math.ceil((b.endsAt - buffNow) / 60_000))
-                return (
-                  <span
-                    key={b.dishId}
-                    className="frame frame-active inline-flex items-center gap-0.5 px-1 py-0 text-[10px] text-ink"
-                    title={`${def.name}: ${def.buffLabel}`}
-                  >
-                    <img
-                      className="pixelated"
-                      src={getAtlas().uiIcons[def.icon as keyof ReturnType<typeof getAtlas>['uiIcons']].url}
-                      width={14}
-                      height={14}
-                      alt=""
-                    />
-                    <span>
-                      {b.star ? '*' : ''}
-                      {mins}m
-                    </span>
-                  </span>
-                )
-              })}
+              <button
+                type="button"
+                data-audio-toggle
+                className="frame frame-button grid size-9 shrink-0 cursor-pointer place-items-center p-0 desk:size-11"
+                onClick={sfx.toggleMuted}
+                aria-label={muted ? 'Turn sound on' : 'Turn sound off'}
+              >
+                <img
+                  className="pixelated"
+                  src={(muted ? getAtlas().uiIcons.icon_sound_off : getAtlas().uiIcons.icon_sound_on).url}
+                  width={20}
+                  height={20}
+                  alt=""
+                />
+              </button>
+              <button
+                type="button"
+                className="frame frame-button grid size-9 shrink-0 cursor-pointer place-items-center p-0 desk:size-11"
+                aria-label="Center on your islander"
+                onClick={() => engineRef.current?.recenter()}
+              >
+                <img className="pixelated" src={getAtlas().uiIcons.icon_recenter.url} width={20} height={20} alt="" />
+              </button>
             </div>
-          )}
+          </div>
           {/* the minimap's corner, which is free indoors */}
           {inside && !mode && (
             <PixelButton className="absolute right-1.5 bottom-1.5" onClick={() => engineRef.current?.leaveCabin()}>
@@ -760,7 +777,6 @@ export function IslandStage({
               }}
             />
           )}
-          <CoopOverlay self={self} onClose={closeWheel} />
           {toast && (
             <div
               className="frame frame-panel pointer-events-none absolute top-14 left-1/2 z-20 max-w-[calc(100%-1rem)] -translate-x-1/2 px-2 py-1 text-center text-xs text-ink"
@@ -954,6 +970,7 @@ export function IslandStage({
         />
       )}
       {bagOpen && <BagModal onClose={() => setBagOpen(false)} />}
+      {cropSignKey && <CropSignModal signKey={cropSignKey} onClose={() => setCropSignKey(null)} />}
       {cookingLevel !== null && (
         <CookingModal stationLevel={cookingLevel} onClose={() => setCookingLevel(null)} />
       )}

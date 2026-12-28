@@ -29,9 +29,9 @@ export const EXPANDED_RECIPES: Record<string, ExpandedRecipeDef> = {
   kiln_pot: { label: 'Ceramic Pots', station: 'kiln', input: { clay: 4, stone: 2 }, output: { ceramicPot: 2 }, seconds: 45 },
   kiln_cobble: { label: 'Smooth Cobble', station: 'kiln', input: { stone: 6, charcoal: 2 }, output: { smoothCobble: 2 }, seconds: 40 },
   // Deep Quarry
-  quarry_dredge: { label: 'Clay & Stone Dredge', station: 'quarry', input: { planks: 3, sturdyRope: 2 }, output: { clay: 10, stone: 6 }, seconds: 75 },
-  quarry_iron_vein: { label: 'Deep Iron Vein', station: 'quarry', input: { planks: 4, charcoal: 4 }, output: { ironOre: 8, stone: 4 }, seconds: 90, minLevel: 2 },
-  quarry_basalt_bore: { label: 'Basalt Core Bore', station: 'quarry', input: { planks: 4, charcoal: 4 }, output: { obsidian: 5, crystal: 3 }, seconds: 150, minLevel: 3 },
+  quarry_dredge: { label: 'Clay & Stone Dredge', station: 'quarry', input: { wood: 4, sturdyRope: 1 }, output: { clay: 12, stone: 8 }, seconds: 50 },
+  quarry_iron_vein: { label: 'Deep Iron Vein', station: 'quarry', input: { planks: 1, charcoal: 2 }, output: { ironOre: 10, stone: 6 }, seconds: 60, minLevel: 2 },
+  quarry_basalt_bore: { label: 'Basalt Core Bore', station: 'quarry', input: { planks: 2, charcoal: 2 }, output: { obsidian: 6, crystal: 4 }, seconds: 90, minLevel: 3 },
   // Composter
   compost_mulch: { label: 'Rich Mulch', station: 'composter', input: { woodChips: 6, berries: 4 }, output: { richMulch: 3 }, seconds: 45 },
   compost_super: { label: 'Super Fertilizer', station: 'composter', input: { compost: 2, charcoal: 1 }, output: { superFertilizer: 2 }, seconds: 90 },

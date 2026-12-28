@@ -201,6 +201,7 @@ export const ITEMS = {
   campfire: { name: 'Campfire', group: 'decor', unique: false, walkable: false, cozy: 6, cost: { wood: 10, stone: 5 } as Cost },
   fence_gate: { name: 'Fence Gate', group: 'decor', unique: false, walkable: true, cozy: 1, cost: { wood: 6 } as Cost },
   stone_well: { name: 'Stone Well', group: 'decor', unique: false, walkable: false, cozy: 6, cost: { stone: 20, planks: 5 } as Cost },
+  crop_sign: { name: 'Crop Sign', group: 'decor', unique: false, walkable: false, cozy: 2, cost: { wood: 4, woodenStakes: 2 } as Cost },
   // cabin decor that needs a blueprint found in a cache
   captains_wheel: { name: "Captain's Wheel", group: 'decor', unique: false, walkable: false, cozy: 8, cost: { planks: 4 } as Cost, blueprint: true },
   amphora: { name: 'Sunken Amphora', group: 'decor', unique: false, walkable: false, cozy: 9, cost: { cutStone: 4 } as Cost, blueprint: true },

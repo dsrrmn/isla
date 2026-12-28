@@ -176,8 +176,18 @@ const gateSide = (open: number) =>
     rect(6, 11, 4, 1, 'Y')
   })
 
+const crop_sign = art(16, ({ rect }) => {
+  rect(7, 9, 2, 6, 'B')
+  rect(7, 13, 2, 2, 'E')
+  rect(2, 2, 12, 8, 'K')
+  rect(3, 3, 10, 6, 'D')
+  rect(3, 3, 10, 1, 'S')
+  rect(3, 8, 10, 1, 'B')
+})
+
 export const farmStructures = {
   stone_well,
+  crop_sign,
   fence_gate: gate(0),
   fence_gate_half: gate(1),
   fence_gate_open: gate(2),

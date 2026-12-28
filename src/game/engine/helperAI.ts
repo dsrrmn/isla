@@ -52,9 +52,11 @@ export function createHelper(id: AnyHelperId, world: World): HelperActor {
           ? 'Fishing at Pier'
           : id === 'tinker_raccoon'
             ? 'Managing Stations'
-            : id === 'timber'
-              ? 'Gathering Wood'
-              : 'Mining Stone',
+            : id === 'sprout_frog'
+              ? 'Tending Crops'
+              : id === 'timber'
+                ? 'Gathering Wood'
+                : 'Mining Stone',
   }
 }
 
@@ -194,6 +196,22 @@ export function stepHelper(
         helper.mode = 'out'
       } else {
         helper.status = 'Waiting for Stations'
+        helper.timer = REST_TIME
+      }
+      return null
+    }
+    if (helper.id === 'sprout_frog') {
+      const crops = world.getFarmland()
+      const pick = crops.length ? crops[Math.floor(random() * crops.length)] : null
+      const path = pick && world.route(helper, beside(pick))
+      if (pick && path) {
+        helper.node = null
+        helper.spot = pick
+        helper.status = pick.label
+        helper.path = path
+        helper.mode = 'out'
+      } else {
+        helper.status = 'Resting at Chest'
         helper.timer = REST_TIME
       }
       return null

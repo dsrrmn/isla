@@ -124,10 +124,10 @@ export const PRODUCTION_RECIPES = {
   quarry_excavate: {
     label: 'Excavate Stone',
     station: 'quarry',
-    input: { planks: 4, wood: 8 } as Cost,
-    output: { stone: 12 } as Cost,
-    seconds: 30,
-    bonusPool: [{ clay: 2 }, { ironOre: 2 }],
+    input: { wood: 4 } as Cost,
+    output: { stone: 14 } as Cost,
+    seconds: 25,
+    bonusPool: [{ clay: 3 }, { ironOre: 3 }],
   },
   compost_seeds: {
     label: 'Seed Compost',

@@ -44,28 +44,28 @@ export function CoopOverlay({
   return (
     <>
       {(shared || activeBuffs.length > 0) && (
-        <div className="pointer-events-none absolute top-1.5 left-1.5 flex flex-col items-start gap-1 text-xs text-ink mland:top-14">
+        <div className="flex flex-col items-start gap-1 text-[10px] text-ink desk:text-xs">
           {shared && together && (
-            <span className="frame frame-active flex items-center gap-1 px-1 font-bold" data-together>
-              <img className="pixelated" src={uiIcons.emote_heart.url} width={16} height={16} alt="" />
+            <span className="frame frame-active flex shrink-0 items-center gap-1 px-1 font-bold" data-together>
+              <img className="pixelated" src={uiIcons.emote_heart.url} width={14} height={14} alt="" />
               2x Together
             </span>
           )}
           {shared && together && where && (
-            <span className="frame frame-panel flex items-center gap-1 px-1" data-partner-scene={partnerScene}>
+            <span className="frame frame-panel flex shrink-0 items-center gap-1 px-1" data-partner-scene={partnerScene}>
               <img
                 className="pixelated"
                 src={uiIcons[partnerScene === 'cabin' ? 'icon_cabin' : 'icon_recenter'].url}
-                width={16}
-                height={16}
+                width={14}
+                height={14}
                 alt=""
               />
               {where}
             </span>
           )}
           {shared && (
-            <span className="frame frame-panel flex items-center gap-1 px-1" data-gems={inventory.heartGems}>
-              <img className="pixelated" src={uiIcons.icon_heart_gem.url} width={16} height={16} alt="Heart Gems" />
+            <span className="frame frame-panel flex shrink-0 items-center gap-1 px-1" data-gems={inventory.heartGems}>
+              <img className="pixelated" src={uiIcons.icon_heart_gem.url} width={14} height={14} alt="Heart Gems" />
               {inventory.heartGems}
             </span>
           )}
@@ -73,12 +73,12 @@ export function CoopOverlay({
             const meta = BUFF_META[id]
             const mins = Math.max(1, Math.ceil(((buffs?.[id] ?? 0) - now) / 60_000))
             return (
-              <span key={id} className="frame frame-active flex items-center gap-1 px-1" title={meta.label}>
+              <span key={id} className="frame frame-active flex shrink-0 items-center gap-1 px-1" title={meta.label}>
                 <img
                   className="pixelated"
                   src={uiIcons[meta.icon as keyof typeof uiIcons].url}
-                  width={16}
-                  height={16}
+                  width={14}
+                  height={14}
                   alt={meta.label}
                 />
                 {meta.short} {mins}m

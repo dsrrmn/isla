@@ -62,6 +62,8 @@ export const defaultHelperPerks = (): HelperPerks => ({
   capybaraTend: true,
   fisherCast: true,
   tinkerAuto: true,
+  frogPlant: true,
+  frogWater: true,
 })
 
 export type ExtraHelperAndCookingAction =
@@ -149,7 +151,7 @@ export function applyExtraHelpersAndCooking(
       return {
         ...paid,
         extraHelpers: {
-          ...(paid.extraHelpers ?? { capybara: 0, fisher_cat: 0, tinker_raccoon: 0 }),
+          ...(paid.extraHelpers ?? { capybara: 0, fisher_cat: 0, tinker_raccoon: 0, sprout_frog: 0 }),
           [action.id]: current + 1,
         },
         extraHelperSince: nextSince,

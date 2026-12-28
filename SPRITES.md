@@ -100,3 +100,7 @@ Synced to local device clock (with a manual debug toggle in Settings):
 ## 7. Step L Expanded Recipe Icons (16x16, Locked 20-Color Palette)
 - `src/assets/sprites/expandedRecipes.ts` (merged into `uiIcons`): `icon_wood_chips`, `icon_bamboo_slats`, `icon_wooden_stakes`, `icon_shipping_crate`, `icon_charcoal`, `icon_fired_bricks`, `icon_ceramic_pot`, `icon_smooth_cobble`, `icon_rich_mulch`, `icon_super_fertilizer`, `icon_lagoon_fry`, `icon_golden_fry`, `icon_flour`, `icon_animal_feed`, `icon_wildflower_seeds`, `icon_obsidian`, `icon_crystal`.
 - **Bag Icon (`src/assets/sprites/uiIcons.ts`, 16x16):** `icon_bag`.
+
+## 8. Step N Sprout Frog & Crop Sign (16x16, Locked 20-Color Palette)
+- **Helper (`src/assets/sprites/helpers.ts`):** `sprout_frog_0`, `sprout_frog_1` (idle/hop frames with leaf sprout), `sprout_frog_water` (watering splash frame).
+- **Structure (`src/assets/sprites/farm.ts`):** `crop_sign` (wooden post + blank plaque; assigned crop's icon renders dynamically on top).

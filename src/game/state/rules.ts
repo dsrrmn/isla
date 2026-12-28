@@ -76,6 +76,7 @@ import {
 import { applyFishing, type FishingAction } from './fishing.ts'
 import { applyStationOrUproot, type StationInstanceAction, type StationJobSlot } from './stations.ts'
 import { applyExpandedAction, type ExpandedAction } from './expandedRecipes.ts'
+import { runSproutFrogCycle, type CropSignAction } from './cropSigns.ts'
 import { EXTRA_HELPERS } from '../config/extraHelpers.ts'
 import {
   applyExtraHelpersAndCooking,
@@ -202,7 +203,9 @@ export interface SaveData {
   stationLevels?: Record<string, number>
   stationJobs?: Record<string, (StationJobSlot | null)[]>
   /** Step I: extra helpers, perk toggles, cooking mastery, shared pantry & table dishes */
-  extraHelpers?: { capybara: number; fisher_cat: number; tinker_raccoon?: number }
+  extraHelpers?: { capybara: number; fisher_cat: number; tinker_raccoon?: number; sprout_frog?: number }
+  /** Step N: assigned crop key per crop_sign tileKey */
+  cropSigns?: Record<string, keyof typeof FARM_CROPS>
   /** Accrual tracking for Ranch Capybara & Fisher Cat Harvest Chest drops */
   extraHelperSince?: { capybara?: number; fisher_cat?: number }
   extraHelperBanked?: { capybara?: number; fisher_cat?: number }
@@ -224,6 +227,7 @@ export type Action =
   | StationInstanceAction
   | ExtraHelperAndCookingAction
   | ExpandedAction
+  | CropSignAction
   | { type: 'gather'; batch: Cost }
   /** a finite node was emptied */
   | { type: 'breakNode' | 'removeNode'; x: number; y: number }
@@ -299,7 +303,8 @@ export const defaultSave = (): SaveData => ({
   buffs: emptyBuffs(),
   stationLevels: {},
   stationJobs: {},
-  extraHelpers: { capybara: 0, fisher_cat: 0, tinker_raccoon: 0 },
+  extraHelpers: { capybara: 0, fisher_cat: 0, tinker_raccoon: 0, sprout_frog: 0 },
+  cropSigns: {},
   extraHelperSince: {},
   extraHelperBanked: {},
   autoRecipes: {},
@@ -595,6 +600,17 @@ export function applyAction(save: SaveData, action: Action, now: number): SaveDa
     case 'sellGood':
     case 'applyItemToTile':
       return applyExpandedAction(save, action, now)
+    case 'setCropSign': {
+      if (!save.placedDecor.some((d) => d.id === 'crop_sign' && tileKey(d.x, d.y) === action.key)) {
+        return null
+      }
+      const next = { ...(save.cropSigns ?? {}) }
+      if (action.crop === null) delete next[action.key]
+      else next[action.key] = action.crop
+      return { ...save, cropSigns: next }
+    }
+    case 'runSproutFrogCycle':
+      return runSproutFrogCycle(save, now)
     case 'hireOrUpgradeExtra':
     case 'setHelperPerk':
     case 'cookDish':
@@ -1047,7 +1063,9 @@ export function parseSave(raw: string | null, now: number): SaveData {
     capybara: Math.floor(number(data.extraHelpers?.capybara, 0, 5, 0)),
     fisher_cat: Math.floor(number(data.extraHelpers?.fisher_cat, 0, 5, 0)),
     tinker_raccoon: Math.floor(number(data.extraHelpers?.tinker_raccoon, 0, 5, 0)),
+    sprout_frog: Math.floor(number(data.extraHelpers?.sprout_frog, 0, 5, 0)),
   }
+  base.cropSigns = data.cropSigns && typeof data.cropSigns === 'object' ? { ...data.cropSigns } : {}
   base.extraHelperSince = {
     capybara: typeof data.extraHelperSince?.capybara === 'number' ? data.extraHelperSince.capybara : now,
     fisher_cat: typeof data.extraHelperSince?.fisher_cat === 'number' ? data.extraHelperSince.fisher_cat : now,

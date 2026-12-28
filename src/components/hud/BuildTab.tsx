@@ -204,6 +204,7 @@ function RanchSection({ mode, onMode }: { mode: BuildMode; onMode: (mode: BuildM
       <BuildingCard id="animal_barn" mode={mode} onMode={onMode} />
       <BuildingCard id="chicken_coop" mode={mode} onMode={onMode} />
       <DecorCard id="stone_well" mode={mode} onMode={onMode} />
+      <DecorCard id="crop_sign" mode={mode} onMode={onMode} />
       <DecorCard id="wooden_fence" mode={mode} onMode={onMode} />
       <DecorCard id="fence_gate" mode={mode} onMode={onMode} />
       <h3 className="mt-2 mb-1 text-xs">Garden & Replanting</h3>

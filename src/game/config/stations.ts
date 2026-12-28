@@ -46,6 +46,7 @@ export const ITEM_TAGS: Record<string, string> = {
   wooden_fence: 'Keeps animals inside pens',
   fence_gate: 'Openable gate for herding',
   stone_well: 'Auto-hydrates 4-tile radius',
+  crop_sign: 'Assigns crop for Sprout Frog',
   flower_bed: 'Decorative island blossoms',
   wood_bench: 'Timber garden seat',
   campfire: 'Glowing night hearth',

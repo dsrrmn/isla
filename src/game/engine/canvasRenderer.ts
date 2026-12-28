@@ -20,7 +20,7 @@ import {
   type Resource,
   type ItemId,
 } from '../config/economy.ts'
-import { ANIMALS } from '../config/farming.ts'
+import { ANIMALS, FARM_CROPS } from '../config/farming.ts'
 import {
   PRODUCTION_RECIPES,
   type ProductionRecipeId,
@@ -112,6 +112,8 @@ export interface EngineOptions {
   onTinkerArrive?: () => void
   /** fired when Timber Spirit arrives to work (used for auto-replanting saplings/shoots) */
   onTimberArrive?: (at: Point) => void
+  /** fired when Sprout Frog arrives beside farmland to harvest/replant/water */
+  onFrogArrive?: () => void
   /** a finished tap that the UI may care about; null dismisses popovers */
   onTap: (target: TapTarget) => void
 }
@@ -149,12 +151,14 @@ const HELPER_ART: Record<
   | ['capybara_0', 'capybara_1']
   | ['fisher_cat_0', 'fisher_cat_1']
   | ['tinker_raccoon_0', 'tinker_raccoon_1']
+  | ['sprout_frog_0', 'sprout_frog_1']
 > = {
   timber: ['timber_spirit_0', 'timber_spirit_1'],
   crab: ['crab_miner_0', 'crab_miner_1'],
   capybara: ['capybara_0', 'capybara_1'],
   fisher_cat: ['fisher_cat_0', 'fisher_cat_1'],
   tinker_raccoon: ['tinker_raccoon_0', 'tinker_raccoon_1'],
+  sprout_frog: ['sprout_frog_0', 'sprout_frog_1'],
 }
 
 const PARTICLES: Record<NodeKind, string[]> = {
@@ -233,7 +237,7 @@ interface Popup {
 }
 
 export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) {
-  const { atlas, getState, onEvent, onFishing, onTinkerArrive, onTimberArrive, onTap } = options
+  const { atlas, getState, onEvent, onFishing, onTinkerArrive, onTimberArrive, onFrogArrive, onTap } = options
   const context = canvas.getContext('2d')
   if (!context) throw new Error('2D canvas is not available')
   const ctx: CanvasRenderingContext2D = context
@@ -725,6 +729,14 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
     const links = item.id === 'wooden_fence' ? fenceLinks(fences, item.x, item.y) : 0
     if (links) return void sprite(atlas.structures[`wooden_fence_${links}` as 'wooden_fence_1'].canvas, x, y)
     turnedSprite(atlas.structures, item.id, itemArt(item.id, frame), item.rot, x, y)
+    if (item.id === 'crop_sign') {
+      const assigned = save.cropSigns?.[`${item.x},${item.y}`]
+      if (assigned) {
+        const res = RESOURCES.find((r) => r.key === FARM_CROPS[assigned].seed)
+        const icon = res && atlas.uiIcons[res.icon]
+        if (icon) ctx.drawImage(icon.canvas, x + 4, y + 2, 8, 8)
+      }
+    }
   }
 
   /** A switch, not a lookup object: this runs for every tile in view, every frame. */
@@ -1889,6 +1901,9 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
       }
       if (helper.id === 'timber' && helper.justArrived) {
         onTimberArrive?.(helper.node ? { x: helper.node.x, y: helper.node.y } : { x: Math.round(helper.x), y: Math.round(helper.y) })
+      }
+      if (helper.id === 'sprout_frog' && helper.justArrived) {
+        onFrogArrive?.()
       }
       if (node) {
         node.hitAge = FLASH_TIME // shakes without the white flash

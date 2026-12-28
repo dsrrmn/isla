@@ -294,11 +294,16 @@ Not on the island at the start. **Build > Landmarks > Island Cabin** costs 40 Pl
 ## 4n. Expanded Recipe Chains & Sell Goods
 - **Sawmill:** Wood Chips (`12 Wood -> 6`, `25s`), Bamboo Slats (`8 Wood -> 3`, `35s`), Wooden Stakes (`6 Wood -> 4`, `25s`), Shipping Crate (`4 Planks + 2 Sturdy Rope -> 1`, `60s`, sellable for `85` Shell Coins).
 - **Kiln:** Charcoal (`8 Wood -> 4`, `30s`), Fired Bricks (`6 Clay -> 3`, `45s`), Ceramic Pots (`4 Clay + 2 Stone -> 2`, `45s`), Smooth Cobble (`6 Stone + 2 Charcoal -> 2`, `40s`).
-- **Deep Quarry:** Clay & Stone Dredge (`3 Planks + 2 Sturdy Rope -> 10 Clay + 6 Stone`, `75s`), Deep Iron Vein (`Lv. 2+`, `4 Planks + 4 Charcoal -> 8 Iron Ore + 4 Stone`, `90s`), Basalt Core Bore (`Lv. 3+`, `4 Planks + 4 Charcoal -> 5 Obsidian + 3 Crystals`, `150s`).
+- **Deep Quarry:** Excavate Stone (`4 Wood -> 14 Stone + alternating 3 Clay / 3 Iron Ore`, `25s`), Clay & Stone Dredge (`4 Wood + 1 Sturdy Rope -> 12 Clay + 8 Stone`, `50s`), Deep Iron Vein (`Lv. 2+`, `1 Plank + 2 Charcoal -> 10 Iron Ore + 6 Stone`, `60s`), Basalt Core Bore (`Lv. 3+`, `2 Planks + 2 Charcoal -> 6 Obsidian + 4 Crystals`, `90s`).
 - **Composter:** Rich Mulch (`6 Wood Chips + 4 Berries -> 3`, `45s`, accelerates sapling/shoot growth), Super Fertilizer (`2 Rich Compost + 1 Charcoal -> 2`, `90s`, instantly matures a planted crop or sapling).
 - **Fish Hatchery:** Lagoon Fry (`3 Wheat + 2 Berry Jam -> 2`, `60s`), Golden Fry (`Lv. 3+`, `4 Wheat + 2 Truffles + 1 Coconut Syrup -> 1`, `150s`).
 - **Seed Mill:** Fine Flour (`4 Wheat -> 3`, `30s`), Mixed Animal Feed (`3 Wheat + 2 Carrots + 2 Potatoes -> 5`, `45s`, accepted by both Barn and Coop troughs), Wildflower Seeds (`4 Berries + 2 Wheat Seeds -> 3`, `35s`).
 - **Sell Goods (`Seed Mill` modal):** Convert surplus Shipping Crates, Ceramic Pots, Preserves, and Baked Goods directly into Shell Coins.
+
+### 4o. Step N — Sprout Frog Helper, Crop Signs & Mobile HUD Fix
+- **Crop Sign (`Build -> Ranch & Farm`, `1x1`, rotatable, `4 Wood + 2 Wooden Stakes`):** Tap a placed sign to assign `None`, `Wheat`, `Carrots`, `Potatoes`, `Pumpkins`, or `Melons`. Uses orthogonal flood-fill over connected `farmland` tiles adjacent to the sign (nearest-sign Manhattan tie-breaking with a contested-patch warning when two signs share one field). The assigned crop icon renders directly on the sign plaque on the canvas.
+- **Sprout Frog (`Helpers` tab, `Lv. 1-5`):** Roams via A* pathfinding between farmland tiles, Stone Wells, and the Harvest Chest. Automatically harvests mature (`stage 3`) crops into shared inventory, replants empty tilled farmland claimed by an assigned **Crop Sign** (never wasting seeds on unclaimed tiles), and waters dry tiles when `Auto-Plant` (`frogPlant`) and `Auto-Water` (`frogWater`) perks are toggled on. Displays live task status in the `Helpers` tab.
+- **Unified Top HUD Overlay:** Top-left (`2X TOGETHER`, partner scene, Heart Gems, bakery/food buff timers) and top-right (`Bait`, `Bag`, `Audio`, `Recenter`) share a single flex row with safe-area padding so badges never overlap on `375x667`, `667x375`/`812x375`, or `1920x1080`.
 
 ---
 

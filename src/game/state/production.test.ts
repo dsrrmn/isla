@@ -64,13 +64,13 @@ test('deep quarry builds, queues excavation and alternates Clay and Iron Ore bon
 
   save = act(save, { type: 'startProduction', recipe: 'quarry_excavate' })
   assert.equal(applyAction(save, { type: 'claimProduction', recipe: 'quarry_excavate', slot: 0 }, T0 + 1000), null)
-  save = act(save, { type: 'claimProduction', recipe: 'quarry_excavate', slot: 0 }, T0 + 30_000)
-  assert.equal(save.inventory.stone, 512)
-  assert.equal(save.inventory.clay, 2)
+  save = act(save, { type: 'claimProduction', recipe: 'quarry_excavate', slot: 0 }, T0 + 25_000)
+  assert.equal(save.inventory.stone, 514)
+  assert.equal(save.inventory.clay, 3)
 
-  save = act(save, { type: 'startProduction', recipe: 'quarry_excavate' }, T0 + 31_000)
-  save = act(save, { type: 'claimProduction', recipe: 'quarry_excavate', slot: 0 }, T0 + 61_000)
-  assert.equal(save.inventory.ironOre, 2)
+  save = act(save, { type: 'startProduction', recipe: 'quarry_excavate' }, T0 + 26_000)
+  save = act(save, { type: 'claimProduction', recipe: 'quarry_excavate', slot: 0 }, T0 + 51_000)
+  assert.equal(save.inventory.ironOre, 3)
 })
 
 test('bakery meals grant 15-minute buffs or sell for Shell Coins', () => {

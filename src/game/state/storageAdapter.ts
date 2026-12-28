@@ -7,6 +7,7 @@ import {
   type BuffId,
 } from '../config/production.ts'
 import { STARTER_PLOTS } from '../config/mapLayout.ts'
+import type { FarmCrop } from '../config/farming.ts'
 import {
   applyAction,
   defaultSave,
@@ -124,7 +125,7 @@ interface ServerState {
     /** missing until 006_fishing_rods.sql has run */
     pool_stock?: Record<string, number>
     /** missing until 008_helpers_and_cooking.sql has run */
-    extra_helpers?: { capybara: number; fisher_cat: number; tinker_raccoon?: number }
+    extra_helpers?: { capybara: number; fisher_cat: number; tinker_raccoon?: number; sprout_frog?: number }
     extra_helper_since?: { capybara?: number; fisher_cat?: number }
     extra_helper_banked?: { capybara?: number; fisher_cat?: number }
     helper_perks?: HelperPerks
@@ -150,6 +151,7 @@ interface ServerState {
     uid?: string | null
     level?: number
     auto_recipe_key?: string | null
+    assigned_crop?: string | null
   }[]
   cabin_decor?: { item_key: Furnished['id']; grid_x: number; grid_y: number; rot?: Rotation }[]
   chat?: {
@@ -167,7 +169,7 @@ function toSave(state: ServerState): SaveData {
   const { island } = state
   // old coordinates would scatter stations and plots across the new map
   if (
-    island.map_version !== 15 ||
+    island.map_version !== 16 ||
     island.cabin_built === undefined ||
     !island.animals ||
     !island.production_storage ||
@@ -214,6 +216,7 @@ function toSave(state: ServerState): SaveData {
     capybara: island.extra_helpers.capybara ?? 0,
     fisher_cat: island.extra_helpers.fisher_cat ?? 0,
     tinker_raccoon: island.extra_helpers.tinker_raccoon ?? 0,
+    sprout_frog: island.extra_helpers.sprout_frog ?? 0,
   }
   save.extraHelperSince = {
     capybara: island.extra_helper_since?.capybara ? local(island.extra_helper_since.capybara) : Date.now(),
@@ -284,9 +287,13 @@ function toSave(state: ServerState): SaveData {
     }))
   save.stationLevels = {}
   save.autoRecipes = {}
+  save.cropSigns = {}
   for (const d of state.decor) {
     if (d.uid && d.level) save.stationLevels[d.uid] = d.level
     if (d.uid && d.auto_recipe_key) save.autoRecipes[d.uid] = d.auto_recipe_key
+    if (d.item_key === 'crop_sign' && d.assigned_crop) {
+      save.cropSigns[`${d.grid_x},${d.grid_y}`] = d.assigned_crop as FarmCrop
+    }
   }
   save.stationJobs = {}
   for (const q of state.queue) {
@@ -461,6 +468,12 @@ export function createSupabaseAdapter(client: SupabaseClient) {
         return ['set_station_auto_recipe_by_uid', { p_uid: action.uid, p_recipe_key: action.recipe }]
       case 'runTinkerCycle':
         return ['run_tinker_raccoon_cycle']
+      case 'setCropSign': {
+        const [sx, sy] = action.key.split(',').map(Number)
+        return ['set_crop_sign', { p_x: sx, p_y: sy, p_crop_key: action.crop }]
+      }
+      case 'runSproutFrogCycle':
+        return ['run_sprout_frog_cycle']
       case 'sellGood':
         return ['sell_good', { p_item: action.item, p_amount: action.amount }]
       case 'applyItemToTile':

@@ -175,6 +175,7 @@ select $config$
     "woven_rug": { "category": "decor", "unique": false, "cost": { "wood": 5, "planks": 1 } },
     "fence_gate": { "category": "decor", "unique": false, "cost": { "wood": 6 } },
     "stone_well": { "category": "decor", "unique": false, "cost": { "stone": 20, "planks": 5 } },
+    "crop_sign": { "category": "decor", "unique": false, "cost": { "wood": 4, "woodenStakes": 2 } },
     "wooden_fence": { "category": "decor", "unique": false, "cost": { "wood": 4 } },
     "flower_bed": { "category": "decor", "unique": false, "cost": { "wood": 6, "stone": 2 } },
     "wood_bench": { "category": "decor", "unique": false, "cost": { "planks": 2 } },

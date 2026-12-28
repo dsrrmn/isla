@@ -1,6 +1,6 @@
 # HANDOFF.md
 
-## Status: Fix & Polish Step M implemented (2026-12-28)
+## Status: Update Step N implemented (2026-12-28)
 
 The world is a 64x64 archipelago (256 plots) with translucent mist fog, viewport culling, 2x-4x zoom and a
 minimap. Step B added 14 lootable caches, 9 repairable structures, 3 blueprint decor items and a
@@ -32,13 +32,19 @@ Foundry) with 17 recipes, 4 new gourmet dishes, 21 procedural pixel icons + 6 wo
 expanded workstation recipes across Sawmill, Kiln, Deep Quarry (`Lv.2`/`Lv.3` locks), Composter,
 Fish Hatchery (`Lv.3` lock), and Seed Mill, 17 16x16 pixel icons, Rich Mulch / Super Fertilizer /
 Mixed Animal Feed gameplay integration, a `Sell Goods` section for Shell Coins, and
-`011_expanded_recipes.sql` (GAMEPLAY.md 4n). Two private accounts share one island.
+`011_expanded_recipes.sql` (GAMEPLAY.md 4n). Step M removed the fixed top resource bar in favor of a
+categorized `BagModal`, switched mobile portrait tabs to a slide-up bottom sheet (`max-h-[62dvh]`),
+and fixed Prompt K workstation placement/move/queue/claim RPCs (`013_mobile_bag_and_workstation_placement.sql`).
+Step N added the **Sprout Frog** farming helper (`sprout_frog_0/1`, `sprout_frog_water`, `Auto-Plant` /
+`Auto-Water` perks), craftable **Crop Signs** (`crop_sign`, orthogonal flood-fill patch resolution with
+nearest-sign tie-breaking and dynamic plaque icon), a unified top HUD overlay flex row fixing mobile
+badge overlap, and `014_sprout_frog_and_crop_signs.sql` (GAMEPLAY.md 4o). Two private accounts share one island.
 
 ## Upgrading an existing database
 
-**In the SQL Editor paste and run `supabase/full_schema.sql` (generated from `001`–`013`,
+**In the SQL Editor paste and run `supabase/full_schema.sql` (generated from `001`–`014`,
 pre-filled with both account UIDs), OR run `001_init.sql` through
-`013_mobile_bag_and_workstation_placement.sql` in order. Then reload both devices.** `map_version` is now `15`.
+`014_sprout_frog_and_crop_signs.sql` in order. Then reload both devices.** `map_version` is now `16`.
 
 001 upgrades older islands once: decor standing where a POI now is gets removed and refunded, a
 station there moves back towards its starting spot, and a pre-Step A island moves to the 64x64

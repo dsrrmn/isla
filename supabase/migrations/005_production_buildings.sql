@@ -19,7 +19,7 @@ select $production$
     "bakery": {"group":"station","stationType":"bakery","w":2,"h":1,"cost":{"cutStone":14,"planks":10,"wood":8}}
   },
   "recipes": {
-    "quarry_excavate": {"station":"quarry","input":{"planks":4,"wood":8},"output":{"stone":12},"seconds":30,"bonusPool":[{"clay":2},{"ironOre":2}]},
+    "quarry_excavate": {"station":"quarry","input":{"wood":4},"output":{"stone":14},"seconds":25,"bonusPool":[{"clay":3},{"ironOre":3}]},
     "compost_seeds": {"station":"composter","input":{"wheatSeeds":3},"output":{"compost":1},"seconds":15},
     "compost_wheat": {"station":"composter","input":{"wheat":2},"output":{"compost":1},"seconds":15},
     "compost_carrot": {"station":"composter","input":{"carrot":2},"output":{"compost":2},"seconds":20},

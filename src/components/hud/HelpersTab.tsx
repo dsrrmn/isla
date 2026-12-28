@@ -28,6 +28,7 @@ export function HelpersTab() {
     capybara: helpers.capybara_0,
     fisher_cat: helpers.fisher_cat_0,
     tinker_raccoon: helpers.tinker_raccoon_0,
+    sprout_frog: helpers.sprout_frog_0,
   }
   const corePerk: Record<'timber' | 'crab', { key: HelperPerkKey; label: string; statusOn: string; statusOff: string }> = {
     timber: {
@@ -106,9 +107,16 @@ export function HelpersTab() {
         const maxed = level >= EXTRA_HELPER_MAX_LEVEL
         const cost = level ? def.upgrade(level) : def.hire
         const perkKey: HelperPerkKey =
-          id === 'capybara' ? 'capybaraTend' : id === 'fisher_cat' ? 'fisherCast' : 'tinkerAuto'
+          id === 'capybara'
+            ? 'capybaraTend'
+            : id === 'fisher_cat'
+              ? 'fisherCast'
+              : id === 'sprout_frog'
+                ? 'frogPlant'
+                : 'tinkerAuto'
         const on = perks[perkKey]
-        const rateSuffix = id === 'tinker_raccoon' ? '% craft speed' : '/hr'
+        const rateSuffix =
+          id === 'tinker_raccoon' ? '% craft speed' : id === 'sprout_frog' ? ' tiles/hr' : '/hr'
         return (
           <div key={id} className="mb-2 border-b-2 border-bark/20 pb-2" data-helper={id}>
             <div className="flex items-center gap-2">
@@ -134,14 +142,29 @@ export function HelpersTab() {
               </PixelButton>
             </div>
             {level > 0 && (
-              <div className="mt-1 flex items-center justify-between gap-2">
-                <span className="opacity-85">{def.perkLabel}</span>
-                <PixelButton
-                  active={on}
-                  onClick={() => void dispatch({ type: 'setHelperPerk', key: perkKey, on: !on })}
-                >
-                  {on ? 'ON' : 'OFF'}
-                </PixelButton>
+              <div className="mt-1 flex flex-col gap-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="opacity-85">
+                    {id === 'sprout_frog' ? 'Auto-Plant (Crop Signs)' : def.perkLabel}
+                  </span>
+                  <PixelButton
+                    active={on}
+                    onClick={() => void dispatch({ type: 'setHelperPerk', key: perkKey, on: !on })}
+                  >
+                    {on ? 'ON' : 'OFF'}
+                  </PixelButton>
+                </div>
+                {id === 'sprout_frog' && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="opacity-85">Auto-Water dry soil</span>
+                    <PixelButton
+                      active={perks.frogWater}
+                      onClick={() => void dispatch({ type: 'setHelperPerk', key: 'frogWater', on: !perks.frogWater })}
+                    >
+                      {perks.frogWater ? 'ON' : 'OFF'}
+                    </PixelButton>
+                  </div>
+                )}
               </div>
             )}
           </div>
