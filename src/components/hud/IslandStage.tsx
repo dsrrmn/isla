@@ -59,7 +59,7 @@ import {
   useIslaStore,
 } from '../../game/state/useIslaStore.ts'
 import { ChatPanel } from './ChatPanel.tsx'
-import { CoopOverlay } from './CoopOverlay.tsx'
+import { CoopOverlay, EmoteWheel } from './CoopOverlay.tsx'
 import { HoldSlot } from './HoldSlot.tsx'
 import { Minimap } from './Minimap.tsx'
 import { BagModal } from '../modals/BagModal.tsx'
@@ -679,7 +679,7 @@ export function IslandStage({
           {/* Unified top overlay flex row so status badges and action buttons never overlap */}
           <div className="pointer-events-none absolute top-1.5 right-1.5 left-1.5 z-20 flex items-start justify-between gap-2">
             <div className="flex min-w-0 flex-col items-start gap-1">
-              <CoopOverlay self={self} onClose={closeWheel} />
+              <CoopOverlay self={null} onClose={closeWheel} />
               {activeFood.length > 0 && (
                 <div className="flex flex-wrap gap-1">
                   {activeFood.map((b) => {
@@ -756,6 +756,7 @@ export function IslandStage({
               </button>
             </div>
           </div>
+          <EmoteWheel self={self} onClose={closeWheel} />
           {plot && (
             <PlotPopover
               key={plot.plot}

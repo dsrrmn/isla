@@ -16,6 +16,53 @@ import { useNow } from './ui.tsx'
 
 const WHEEL = 4 * 48 + 3 * 4
 
+export function EmoteWheel({
+  self,
+  onClose,
+}: {
+  self: Extract<TapTarget, { type: 'self' }> | null
+  onClose: () => void
+}) {
+  const { uiIcons } = getAtlas()
+
+  // the wheel closes itself if the player walks off without choosing
+  useEffect(() => {
+    if (!self) return
+    const timer = setTimeout(onClose, 5000)
+    return () => clearTimeout(timer)
+  }, [self, onClose])
+
+  if (!self) return null
+  return (
+    <div
+      className="pointer-events-auto absolute z-30 flex gap-1"
+      style={{
+        left: Math.max(4, Math.min(self.x - WHEEL / 2, self.stage.width - WHEEL - 4)),
+        top: Math.max(4, Math.min(self.y - 56, self.stage.height - 52)),
+      }}
+      role="menu"
+      aria-label="Emotes"
+      onPointerDown={(e) => e.stopPropagation()}
+    >
+      {EMOTES.map((emote) => (
+        <button
+          key={emote}
+          type="button"
+          role="menuitem"
+          className="frame frame-button grid size-12 cursor-pointer place-items-center p-0"
+          aria-label={emote.replace('emote_', '')}
+          onClick={() => {
+            sendEmote(emote)
+            onClose()
+          }}
+        >
+          <img className="pixelated" src={uiIcons[emote].url} width={32} height={32} alt="" />
+        </button>
+      ))}
+    </div>
+  )
+}
+
 export function CoopOverlay({
   self,
   onClose,
@@ -33,13 +80,6 @@ export function CoopOverlay({
   const partnerScene = useSyncExternalStore(subscribePartner, getPartnerScene)
   // where to meet them; nothing to say while you are both out on the island
   const where = partnerScene === 'cabin' ? 'In the Cabin' : scene === 'cabin' ? 'On the Island' : null
-
-  // the wheel closes itself if the player walks off without choosing
-  useEffect(() => {
-    if (!self) return
-    const timer = setTimeout(onClose, 5000)
-    return () => clearTimeout(timer)
-  }, [self, onClose])
 
   return (
     <>
@@ -87,33 +127,7 @@ export function CoopOverlay({
           })}
         </div>
       )}
-      {self && (
-        <div
-          className="absolute z-10 flex gap-1"
-          style={{
-            left: Math.max(4, Math.min(self.x - WHEEL / 2, self.stage.width - WHEEL - 4)),
-            top: Math.max(4, Math.min(self.y - 56, self.stage.height - 52)),
-          }}
-          role="menu"
-          aria-label="Emotes"
-        >
-          {EMOTES.map((emote) => (
-            <button
-              key={emote}
-              type="button"
-              role="menuitem"
-              className="frame frame-button grid size-12 cursor-pointer place-items-center p-0"
-              aria-label={emote.replace('emote_', '')}
-              onClick={() => {
-                sendEmote(emote)
-                onClose()
-              }}
-            >
-              <img className="pixelated" src={uiIcons[emote].url} width={32} height={32} alt="" />
-            </button>
-          ))}
-        </div>
-      )}
+      <EmoteWheel self={self} onClose={onClose} />
     </>
   )
 }
