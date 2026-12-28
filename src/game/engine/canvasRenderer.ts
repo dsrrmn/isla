@@ -108,6 +108,8 @@ export interface EngineOptions {
   getState: () => SaveData
   onEvent: (event: WorldEvent) => void
   onFishing?: (event: FishingEvent) => void
+  /** fired when Tinker Raccoon arrives beside a station to auto-collect / auto-queue */
+  onTinkerArrive?: () => void
   /** a finished tap that the UI may care about; null dismisses popovers */
   onTap: (target: TapTarget) => void
 }
@@ -229,7 +231,7 @@ interface Popup {
 }
 
 export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) {
-  const { atlas, getState, onEvent, onFishing, onTap } = options
+  const { atlas, getState, onEvent, onFishing, onTinkerArrive, onTap } = options
   const context = canvas.getContext('2d')
   if (!context) throw new Error('2D canvas is not available')
   const ctx: CanvasRenderingContext2D = context
@@ -1960,6 +1962,9 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
     })
     for (const helper of helpers) {
       const node = stepHelper(helper, dt, world)
+      if (helper.id === 'tinker_raccoon' && helper.justArrived) {
+        onTinkerArrive?.()
+      }
       if (node) {
         node.hitAge = FLASH_TIME // shakes without the white flash
         burst(centre(node).x, centre(node).y - 2, PARTICLES[node.kind], 3)

@@ -312,6 +312,14 @@ export class World {
     if (this.save) this.herd.sync(animalsOf(this.save))
   }
 
+  /** All crafting stations & production buildings on the island (for helper routing). */
+  getStations(): Point[] {
+    return [
+      ...this.stations.filter((s) => s.id === 'sawmill' || s.id === 'kiln').map((s) => ({ x: s.x, y: s.y })),
+      ...this.buildings.map((b) => ({ x: b.x, y: b.y })),
+    ]
+  }
+
   /** What the animals walk on. Fences and solid things stop them; gates stop all but a follower. */
   get ground(): Ground {
     return {

@@ -29,7 +29,6 @@ import {
   type PlaceableBuildingId,
 } from '../../game/state/production.ts'
 import { productionUid, stationLevelOf } from '../../game/state/stations.ts'
-import { TINKER_RACCOON } from '../../game/config/workstations.ts'
 import { getHeld, heldNow, setHeld } from '../../game/state/held.ts'
 import { plotName, poiById, tileAt, type NodeKind, type Point } from '../../game/config/mapLayout.ts'
 import { createEngine, type TapTarget } from '../../game/engine/canvasRenderer.ts'
@@ -243,16 +242,6 @@ export function IslandStage({
       off()
     }
   }, [showToast])
-  const tinkerLvl = save.extraHelpers?.tinker_raccoon ?? 0
-  const tinkerOn = save.helperPerks?.tinkerAuto !== false
-  useEffect(() => {
-    if (!tinkerLvl || !tinkerOn) return
-    const ms = TINKER_RACCOON.cycleSeconds[Math.min(tinkerLvl, 5) - 1] * 1000
-    const id = window.setInterval(() => {
-      void dispatch({ type: 'runTinkerCycle' })
-    }, ms)
-    return () => window.clearInterval(id)
-  }, [tinkerLvl, tinkerOn])
   const [self, setSelf] = useState<SelfTarget | null>(null)
   const [structure, setStructure] = useState<string | null>(null)
   const [blueprint, setBlueprint] = useState<ItemId | null>(null)
@@ -461,6 +450,12 @@ export function IslandStage({
       atlas: getAtlas(),
       getState: getIslaState,
       onEvent,
+      onTinkerArrive() {
+        const cur = getIslaState()
+        if ((cur.extraHelpers?.tinker_raccoon ?? 0) > 0 && cur.helperPerks?.tinkerAuto !== false) {
+          void dispatch({ type: 'runTinkerCycle' })
+        }
+      },
       onFishing(ev: FishingEvent) {
         if (ev.type === 'bite') {
           showToast('Bite! Tap to reel!')

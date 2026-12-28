@@ -26,6 +26,8 @@ export interface HelperActor extends Point {
   spot?: Point | null
   /** live status text shown in the Helpers tab */
   status?: string
+  /** set true once on the frame a helper arrives at its target to begin work */
+  justArrived?: boolean
 }
 
 export function createHelper(id: AnyHelperId, world: World): HelperActor {
@@ -79,10 +81,12 @@ export function stepHelper(
   }
 
   helper.walkTime = 0
+  helper.justArrived = false
   // read every time: the chest can be moved at any moment
   const { chest } = world
   if (helper.mode === 'out') {
     helper.mode = 'work'
+    helper.justArrived = true
     helper.timer = WORK_TIME
     if (helper.node && helper.node.x !== helper.x) {
       helper.facing = helper.node.x > helper.x ? 1 : -1
@@ -156,15 +160,17 @@ export function stepHelper(
       return null
     }
     if (helper.id === 'tinker_raccoon') {
-      const target = { x: chest.x + (random() > 0.5 ? 2 : -2), y: chest.y + 1 }
-      const path = world.route(helper, beside(target)) ?? world.route(helper, beside(chest))
-      if (path && path.length) {
+      const stations = world.getStations().filter((p) => world.isOpen(p.x, p.y))
+      const pick = stations.length ? stations[Math.floor(random() * stations.length)] : null
+      const path = pick && world.route(helper, beside(pick))
+      if (pick && path) {
         helper.node = null
-        helper.spot = target
+        helper.spot = pick
         helper.status = 'Managing Stations'
         helper.path = path
         helper.mode = 'out'
       } else {
+        helper.status = 'Waiting for Stations'
         helper.timer = REST_TIME
       }
       return null

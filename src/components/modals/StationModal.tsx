@@ -22,6 +22,7 @@ import {
   rodDef,
 } from '../../game/config/fishing.ts'
 import { MAX_STATION_LEVEL, stationLevelDef } from '../../game/config/stations.ts'
+import { EXPANDED_RECIPE_IDS, EXPANDED_RECIPES } from '../../game/config/expandedRecipes.ts'
 import {
   starterUid,
   stationDurationSeconds,
@@ -82,8 +83,16 @@ function Queue({ uid, recipe }: { uid: string; recipe: RecipeId }) {
   const save = useIslaStore()
   const queue = stationQueueOf(save, uid)
   const now = useNow(250, queue.some(Boolean))
-  const { input, output } = RECIPES[recipe]
+  const { input, output, station } = RECIPES[recipe]
   const totalMs = stationDurationSeconds(save, uid, recipe) * 1000
+  const pinned = save.autoRecipes?.[uid] ?? ''
+  const autoOptions = [
+    { id: recipe, label: station === 'sawmill' ? 'Saw Planks' : 'Fire Cut Stone' },
+    ...EXPANDED_RECIPE_IDS.filter((id) => EXPANDED_RECIPES[id].station === station).map((id) => ({
+      id,
+      label: EXPANDED_RECIPES[id].label,
+    })),
+  ]
 
   return (
     <>
@@ -128,6 +137,30 @@ function Queue({ uid, recipe }: { uid: string; recipe: RecipeId }) {
         {' to '}
         <CostList cost={output} />
       </PixelButton>
+      <div className="mt-2 flex flex-wrap items-center gap-2 border-t-2 border-bark/30 pt-2" data-auto-recipe={uid}>
+        <label className="font-bold" htmlFor={`auto-${uid}`}>
+          Auto-Queue (Tinker Raccoon):
+        </label>
+        <select
+          id={`auto-${uid}`}
+          className="min-h-11 min-w-0 flex-1 border-2 border-ink bg-foam px-1 text-xs text-ink"
+          value={pinned}
+          onChange={(e) =>
+            void dispatch({
+              type: 'setAutoRecipe',
+              uid,
+              recipe: e.target.value || null,
+            })
+          }
+        >
+          <option value="">None</option>
+          {autoOptions.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.label}
+            </option>
+          ))}
+        </select>
+      </div>
       <StationUpgradeBox uid={uid} />
     </>
   )
