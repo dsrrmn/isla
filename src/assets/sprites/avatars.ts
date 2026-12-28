@@ -72,6 +72,16 @@ export const avatarsMale = {
     '...KEEK..KEEK...',
     '...KKKK..KKKK...',
   ],
+  avatar_cast: [
+    ...maleHead,
+    '....KKCCCCKKK...',
+    '...KSKCCCCKSDBK.',
+    '...KSKCCCCK.KDBK',
+    '....KKOOOOK..KKK',
+    '.....KOKKOK.....',
+    '.....KEKKEK.....',
+    '.....KKK.KKK....',
+  ],
 } satisfies Record<string, Matrix>
 
 // Female body: long hair past the shoulders and a skirt. Same frame names as the male set.
@@ -145,6 +155,16 @@ export const avatarsFemale = {
     '....KSK..KSK....',
     '...KEEK..KEEK...',
     '...KKKK..KKKK...',
+  ],
+  avatar_cast: [
+    ...femaleHead,
+    '..KBBKCCCCKKK...',
+    '..KKSKCCCCKSDBK.',
+    '...KSKCCCCK.KDBK',
+    '....KOOOOOK..KKK',
+    '.....KSKKSK.....',
+    '.....KEKKEK.....',
+    '.....KKK.KKK....',
   ],
 } satisfies Record<keyof typeof avatarsMale, Matrix>
 

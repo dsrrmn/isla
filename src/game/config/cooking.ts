@@ -1,0 +1,245 @@
+/**
+ * Step I: in-depth Cooking Recipe Book (14 dishes across 4 categories),
+ * mastery tracking, Star-Quality dishes, and two-player dish sharing bonuses.
+ * Strictly zero mangoes, zero ampalaya, and zero string beans. Zero emojis.
+ */
+import type { Cost } from './economy.ts'
+
+export const DISH_CATEGORIES = [
+  'Skewers & Mains',
+  'Soups & Stews',
+  'Baked Goods',
+  'Drinks & Sweets',
+] as const
+export type DishCategory = (typeof DISH_CATEGORIES)[number]
+
+export type FoodBuffKind =
+  | 'swingSpeed'
+  | 'critWindow'
+  | 'critYield'
+  | 'doubleDrop'
+  | 'manualYield'
+  | 'moveSpeed'
+  | 'helperSpeed'
+  | 'craftSpeed'
+  | 'growthSpeed'
+  | 'cozyBonus'
+
+export interface DishBuffEffect {
+  kind: FoodBuffKind
+  /** e.g. 0.25 means +25%, 1.0 means 2x */
+  bonus: number
+}
+
+export interface DishDef {
+  id: string
+  name: string
+  category: DishCategory
+  icon:
+    | 'food_tide_skewers'
+    | 'food_garlic_fish'
+    | 'food_truffle_pasta'
+    | 'food_egg_omelette'
+    | 'food_potato_stew'
+    | 'food_pumpkin_pie'
+    | 'food_berry_broth'
+    | 'food_country_loaf'
+    | 'food_berry_tart'
+    | 'food_coconut_pie'
+    | 'food_herb_flatbread'
+    | 'food_melon_cooler'
+    | 'food_coconut_coffee'
+    | 'food_halo_halo'
+  cost: Cost
+  minutes: number
+  buffLabel: string
+  effects: DishBuffEffect[]
+  coins: number
+}
+
+export const DISHES: readonly DishDef[] = [
+  // Skewers & Mains
+  {
+    id: 'tide_skewers',
+    name: 'Grilled Tide Skewers',
+    category: 'Skewers & Mains',
+    icon: 'food_tide_skewers',
+    cost: { fish: 2, wood: 2 },
+    minutes: 15,
+    buffLabel: '+20% swing speed',
+    effects: [{ kind: 'swingSpeed', bonus: 0.2 }],
+    coins: 45,
+  },
+  {
+    id: 'garlic_fish',
+    name: 'Garlic Butter Fish',
+    category: 'Skewers & Mains',
+    icon: 'food_garlic_fish',
+    cost: { fishLagoonCarp: 1, milk: 1, wood: 1 },
+    minutes: 20,
+    buffLabel: '+30% swing & +15% crit ring',
+    effects: [
+      { kind: 'swingSpeed', bonus: 0.3 },
+      { kind: 'critWindow', bonus: 0.15 },
+    ],
+    coins: 85,
+  },
+  {
+    id: 'truffle_pasta',
+    name: 'Truffle Cream Pasta',
+    category: 'Skewers & Mains',
+    icon: 'food_truffle_pasta',
+    cost: { wheat: 2, milk: 1, truffle: 1, egg: 1 },
+    minutes: 15,
+    buffLabel: '2x manual harvest yield',
+    effects: [{ kind: 'manualYield', bonus: 1.0 }],
+    coins: 120,
+  },
+  {
+    id: 'egg_omelette',
+    name: 'Savory Egg Omelette',
+    category: 'Skewers & Mains',
+    icon: 'food_egg_omelette',
+    cost: { egg: 2, milk: 1, carrot: 1 },
+    minutes: 15,
+    buffLabel: '+25% movement speed',
+    effects: [{ kind: 'moveSpeed', bonus: 0.25 }],
+    coins: 65,
+  },
+  // Soups & Stews
+  {
+    id: 'potato_stew',
+    name: 'Hearty Potato Stew',
+    category: 'Soups & Stews',
+    icon: 'food_potato_stew',
+    cost: { potato: 2, carrot: 1, milk: 1 },
+    minutes: 20,
+    buffLabel: '+25% double-drop chance',
+    effects: [{ kind: 'doubleDrop', bonus: 0.25 }],
+    coins: 75,
+  },
+  {
+    id: 'pumpkin_pie',
+    name: 'Pumpkin Pot Pie',
+    category: 'Soups & Stews',
+    icon: 'food_pumpkin_pie',
+    cost: { pumpkin: 1, wheat: 2, milk: 1, egg: 1 },
+    minutes: 25,
+    buffLabel: '+35% helper gather speed',
+    effects: [{ kind: 'helperSpeed', bonus: 0.35 }],
+    coins: 105,
+  },
+  {
+    id: 'berry_broth',
+    name: 'Warm Berry Broth',
+    category: 'Soups & Stews',
+    icon: 'food_berry_broth',
+    cost: { berries: 3, carrot: 1 },
+    minutes: 15,
+    buffLabel: '+20% crop growth speed',
+    effects: [{ kind: 'growthSpeed', bonus: 0.2 }],
+    coins: 50,
+  },
+  // Baked Goods
+  {
+    id: 'country_loaf',
+    name: 'Country Loaf',
+    category: 'Baked Goods',
+    icon: 'food_country_loaf',
+    cost: { wheat: 3, egg: 1 },
+    minutes: 15,
+    buffLabel: '+15% crafting speed',
+    effects: [{ kind: 'craftSpeed', bonus: 0.15 }],
+    coins: 60,
+  },
+  {
+    id: 'berry_tart',
+    name: 'Berry Tart',
+    category: 'Baked Goods',
+    icon: 'food_berry_tart',
+    cost: { berries: 2, wheat: 2, egg: 1 },
+    minutes: 20,
+    buffLabel: '+20% crit harvest yield',
+    effects: [{ kind: 'critYield', bonus: 0.2 }],
+    coins: 80,
+  },
+  {
+    id: 'coconut_pie',
+    name: 'Sweet Coconut Pie',
+    category: 'Baked Goods',
+    icon: 'food_coconut_pie',
+    cost: { coconuts: 2, wheat: 2, egg: 1, milk: 1 },
+    minutes: 25,
+    buffLabel: '+20% Cozy bonus',
+    effects: [{ kind: 'cozyBonus', bonus: 0.2 }],
+    coins: 130,
+  },
+  {
+    id: 'herb_flatbread',
+    name: 'Garden Herb Flatbread',
+    category: 'Baked Goods',
+    icon: 'food_herb_flatbread',
+    cost: { wheat: 2, potato: 1, truffle: 1 },
+    minutes: 20,
+    buffLabel: '+20% swing & +15% craft speed',
+    effects: [
+      { kind: 'swingSpeed', bonus: 0.2 },
+      { kind: 'craftSpeed', bonus: 0.15 },
+    ],
+    coins: 95,
+  },
+  // Drinks & Sweets (strictly zero mangoes)
+  {
+    id: 'melon_cooler',
+    name: 'Melon Cooler',
+    category: 'Drinks & Sweets',
+    icon: 'food_melon_cooler',
+    cost: { melonSlice: 2, berries: 2 },
+    minutes: 20,
+    buffLabel: '+25% crop & sapling growth',
+    effects: [{ kind: 'growthSpeed', bonus: 0.25 }],
+    coins: 65,
+  },
+  {
+    id: 'coconut_coffee',
+    name: 'Iced Coconut Coffee',
+    category: 'Drinks & Sweets',
+    icon: 'food_coconut_coffee',
+    cost: { coconuts: 2, milk: 1, berries: 1 },
+    minutes: 20,
+    buffLabel: '+30% helper & station speed',
+    effects: [
+      { kind: 'helperSpeed', bonus: 0.3 },
+      { kind: 'craftSpeed', bonus: 0.3 },
+    ],
+    coins: 85,
+  },
+  {
+    id: 'halo_halo',
+    name: 'Island Halo-Halo',
+    category: 'Drinks & Sweets',
+    icon: 'food_halo_halo',
+    cost: { berries: 2, coconuts: 2, milk: 1, melonSlice: 2 },
+    minutes: 25,
+    buffLabel: '+30% all drops & +25% crit ring',
+    effects: [
+      { kind: 'manualYield', bonus: 0.3 },
+      { kind: 'critWindow', bonus: 0.25 },
+    ],
+    coins: 150,
+  },
+]
+
+export type DishId = (typeof DISHES)[number]['id']
+export const DISH_BY_ID = Object.fromEntries(DISHES.map((d) => [d.id, d])) as Record<string, DishDef>
+
+export const MAX_ACTIVE_FOOD_BUFFS = 2
+export const STAR_DURATION_MULT = 1.35
+export const STAR_COIN_MULT = 1.5
+export const SHARED_DURATION_MULT = 1.5
+export const SHARED_NOTE_MAX = 60
+
+export function starChanceFor(stationLevel: number, together: boolean, mastery: number): number {
+  const base = 0.08 + Math.max(0, stationLevel - 1) * 0.08 + (together ? 0.12 : 0) + Math.min(0.15, mastery * 0.02)
+  return Math.min(0.85, base)
+}

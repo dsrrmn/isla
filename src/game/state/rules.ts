@@ -52,6 +52,41 @@ import {
   type FarmingAction,
   type FieldCrop,
 } from './farm.ts'
+import {
+  NODE_BONUS_DROP,
+  BUFF_IDS,
+  PRODUCTION_RECIPE_IDS,
+  type BuffId,
+  type ProductionRecipeId,
+} from '../config/production.ts'
+import {
+  applyProduction,
+  buildingMeta,
+  canPlaceBuilding,
+  cleanAnimalName,
+  emptyBuffs,
+  emptyProductionJobs,
+  emptyProductionStorage,
+  isPlaceableBuilding,
+  onProductionBuilding,
+  type ProductionAction,
+  type ProductionBuilding,
+  type ProductionStorage,
+} from './production.ts'
+import { applyFishing, type FishingAction } from './fishing.ts'
+import { applyStationOrUproot, type StationInstanceAction, type StationJobSlot } from './stations.ts'
+import { applyExpandedAction, type ExpandedAction } from './expandedRecipes.ts'
+import {
+  applyExtraHelpersAndCooking,
+  defaultHelperPerks,
+  foodBuffBonus,
+  type ActiveFoodBuff,
+  type ExtraHelperAndCookingAction,
+  type HelperPerks,
+  type PantrySlot,
+  type SharedPlate,
+  type TableDish,
+} from './cooking.ts'
 import { roomKey } from '../config/cabinLayout.ts'
 import {
   isPlot,
@@ -135,7 +170,9 @@ export interface SaveData {
   helpers: Record<HelperId, HelperState>
   /** per recipe: when each queued batch is done, or null for a free slot */
   jobs: Record<RecipeId, (number | null)[]>
-  tools: Record<ToolId, number>
+  tools: Record<ToolId, number> & { fishing_rod?: number }
+  /** finite stock remaining per fish spot tile key (absent = full) */
+  poolStock?: Record<string, number>
   lighthouse: number
   /** POI ids already emptied or rebuilt, and decor items found in caches */
   lootedPois: string[]
@@ -155,10 +192,34 @@ export interface SaveData {
   plantedCrops: FieldCrop[]
   /** only the animals something has happened to; see animalsOf */
   animals: Record<string, Animal>
+  /** Step F: multi-tile production buildings, queues, storage, and active meal buffs */
+  productionBuildings: ProductionBuilding[]
+  productionJobs: Record<ProductionRecipeId, (number | null)[]>
+  productionStorage: ProductionStorage
+  buffs: Record<BuffId, number>
+  /** Step H: per-station upgrades (Lv.1..5) and independent per-instance queues */
+  stationLevels?: Record<string, number>
+  stationJobs?: Record<string, (StationJobSlot | null)[]>
+  /** Step I: extra helpers, perk toggles, cooking mastery, shared pantry & table dishes */
+  extraHelpers?: { capybara: number; fisher_cat: number; tinker_raccoon?: number }
+  /** Step K: pinned auto-queue recipe per station uid */
+  autoRecipes?: Record<string, string>
+  helperPerks?: HelperPerks
+  cookingMastery?: Record<string, number>
+  pantry?: Record<string, PantrySlot>
+  sharedPlate?: SharedPlate | null
+  foodBuffs?: ActiveFoodBuff[]
+  tableDishes?: Record<string, TableDish>
+  lastSharedMealDay?: number
 }
 
 export type Action =
   | FarmingAction
+  | ProductionAction
+  | FishingAction
+  | StationInstanceAction
+  | ExtraHelperAndCookingAction
+  | ExpandedAction
   | { type: 'gather'; batch: Cost }
   /** a finite node was emptied */
   | { type: 'breakNode' | 'restock'; x: number; y: number }
@@ -213,7 +274,8 @@ export const defaultSave = (): SaveData => ({
   jobs: Object.fromEntries(
     RECIPE_IDS.map((id) => [id, Array<number | null>(CRAFT_SLOTS).fill(null)]),
   ) as SaveData['jobs'],
-  tools: { axe: 1, pickaxe: 1 },
+  tools: { axe: 1, pickaxe: 1, fishing_rod: 0 },
+  poolStock: {},
   lighthouse: 0,
   lootedPois: [],
   repairedPois: [],
@@ -226,6 +288,21 @@ export const defaultSave = (): SaveData => ({
   farmlandTiles: [],
   plantedCrops: [],
   animals: {},
+  productionBuildings: [],
+  productionJobs: emptyProductionJobs(),
+  productionStorage: emptyProductionStorage(),
+  buffs: emptyBuffs(),
+  stationLevels: {},
+  stationJobs: {},
+  extraHelpers: { capybara: 0, fisher_cat: 0, tinker_raccoon: 0 },
+  autoRecipes: {},
+  helperPerks: defaultHelperPerks(),
+  cookingMastery: {},
+  pantry: {},
+  sharedPlate: null,
+  foodBuffs: [],
+  tableDishes: {},
+  lastSharedMealDay: 0,
   placedStructures: (Object.keys(STATION_SPOTS) as FixtureId[]).map((id) => ({
     id,
     ...STATION_SPOTS[id],
@@ -362,14 +439,22 @@ export function canPlace(save: SaveData, x: number, y: number, moving?: Point): 
   const tile = tileAt(x, y)
   if (!tile || nodeOn(save, x, y) || tile.terrain.startsWith('water')) return false
   if (!isUnlocked(new Set(save.plots), x, y) || farmlandAt(save, x, y)) return false
-  if (siteTiles.some((t) => t.x === x && t.y === y) || poiAt(x, y) || onCabin(save, x, y)) return false
+  if (
+    siteTiles.some((t) => t.x === x && t.y === y) ||
+    poiAt(x, y) ||
+    onCabin(save, x, y) ||
+    onProductionBuilding(save, x, y)
+  ) {
+    return false
+  }
   const other = itemAt(save, x, y)
   return !other || (other.x === moving?.x && other.y === moving?.y)
 }
 
 export const cozyScore = (save: SaveData): number =>
   placedItems(save).reduce((sum, item) => sum + ITEMS[item.id].cozy, 0) +
-  save.cabinDecor.reduce((sum, item) => sum + CABIN_ITEMS[item.id].cozy, 0)
+  save.cabinDecor.reduce((sum, item) => sum + CABIN_ITEMS[item.id].cozy, 0) +
+  (save.productionBuildings ?? []).reduce((sum, b) => sum + buildingMeta(b.id).cozy, 0)
 
 const listFor = (id: ItemId) =>
   ITEMS[id].group === 'station' ? 'placedStructures' : 'placedDecor'
@@ -381,7 +466,7 @@ export const helperRate = (level: number, id: HelperId): number =>
 export function accrued(save: SaveData, id: HelperId, now: number): number {
   const { level, banked, since } = save.helpers[id]
   if (!level) return 0
-  const rate = helperRate(level, id)
+  const rate = helperRate(level, id) * (1 + foodBuffBonus(save, 'helperSpeed', now))
   const hours = Math.max(0, now - since) / 3_600_000
   return Math.min(rate * CHEST_HOURS[save.lighthouse], banked + rate * hours)
 }
@@ -450,6 +535,42 @@ export function applyAction(save: SaveData, action: Action, now: number): SaveDa
     case 'collectAnimal':
     case 'herd':
       return applyFarming(save, action, now)
+    case 'placeBuilding':
+    case 'moveBuilding':
+    case 'pickUpBuilding':
+    case 'startProduction':
+    case 'claimProduction':
+    case 'meal':
+    case 'depositFeed':
+    case 'feedNearby':
+    case 'collectShelter':
+    case 'renameAnimal':
+      return applyProduction(save, action, now)
+    case 'upgradeRod':
+    case 'craftBait':
+    case 'sellFish':
+    case 'fishingCatch':
+      return applyFishing(save, action, now)
+    case 'uproot':
+    case 'upgradeStationInstance':
+    case 'startStationJob':
+    case 'claimStationJob':
+    case 'setAutoRecipe':
+    case 'runTinkerCycle':
+      return applyStationOrUproot(save, action, now)
+    case 'sellGood':
+    case 'applyItemToTile':
+      return applyExpandedAction(save, action, now)
+    case 'hireOrUpgradeExtra':
+    case 'setHelperPerk':
+    case 'cookDish':
+    case 'eatDish':
+    case 'sellDish':
+    case 'shareDish':
+    case 'eatSharedPlate':
+    case 'serveTableDish':
+    case 'eatTableDish':
+      return applyExtraHelpersAndCooking(save, action, now)
     case 'gather':
       return { ...save, inventory: addResources(save.inventory, action.batch) }
     case 'avatar':
@@ -517,9 +638,11 @@ export function applyAction(save: SaveData, action: Action, now: number): SaveDa
       const drop: Cost = seed
         ? { [seed]: 1 + ((x + y + Math.floor(now / 1000)) & 1) }
         : FISH_NODES.includes(kind) ? { fishFry: 1 } : {}
+      const bonus = NODE_BONUS_DROP[kind]
+      const totalDrop = bonus ? { ...drop, ...bonus } : drop
       return {
         ...save,
-        inventory: addResources(save.inventory, drop),
+        inventory: addResources(save.inventory, totalDrop),
         planted: planted ? save.planted.filter((p) => p !== planted) : save.planted,
         depleted: planted ? save.depleted : [...save.depleted, key],
       }
@@ -528,7 +651,10 @@ export function applyAction(save: SaveData, action: Action, now: number): SaveDa
       const key = tileKey(action.x, action.y)
       if (!save.depleted.includes(key) || !fishSpot(save, action.x, action.y)) return null
       const paid = spend(save, { fishFry: 1 })
-      return paid && { ...paid, depleted: paid.depleted.filter((k) => k !== key) }
+      if (!paid) return null
+      const poolStock = { ...(paid.poolStock ?? {}) }
+      delete poolStock[key]
+      return { ...paid, depleted: paid.depleted.filter((k) => k !== key), poolStock }
     }
     case 'plant': {
       const { kind, x, y } = action
@@ -741,6 +867,15 @@ export function parseSave(raw: string | null, now: number): SaveData {
   for (const tool of Object.keys(TOOLS) as ToolId[]) {
     base.tools[tool] = Math.floor(number(data.tools?.[tool], 1, TOOL_STATS.length, 1))
   }
+  base.tools.fishing_rod = Math.floor(number(data.tools?.fishing_rod, 0, 4, 0))
+  base.poolStock = {}
+  if (data.poolStock && typeof data.poolStock === 'object') {
+    for (const [k, v] of Object.entries<any>(data.poolStock)) {
+      if (/^\d{1,2},\d{1,2}$/.test(k) && typeof v === 'number' && v >= 0 && v <= 20) {
+        base.poolStock[k] = Math.floor(v)
+      }
+    }
+  }
   base.lighthouse = Math.floor(number(data.lighthouse, 0, LIGHTHOUSE_STAGES.length, 0))
   base.sign = typeof data.sign === 'string' ? cleanSign(data.sign) : ''
 
@@ -785,6 +920,7 @@ export function parseSave(raw: string | null, now: number): SaveData {
   for (const [id, a] of Object.entries<any>(data.animals ?? {})) {
     if (!ANIMAL_KINDS.includes(a?.kind) || !tileAt(a.x, a.y)) continue
     const time = (value: unknown) => number(value, 0, now + 3_600_000, 0)
+    const name = typeof a.name === 'string' ? cleanAnimalName(a.name) : ''
     base.animals[id] = {
       kind: a.kind,
       x: a.x,
@@ -795,8 +931,74 @@ export function parseSave(raw: string | null, now: number): SaveData {
       happy: time(a.happy),
       since: time(a.since),
       held: Math.floor(number(a.held, 0, 100, 0)),
+      ...(name && { name }),
     }
   }
+  for (const b of Array.isArray(data.productionBuildings) ? data.productionBuildings : []) {
+    if (!isPlaceableBuilding(b?.id)) continue
+    if (!canPlaceBuilding(base, b.id, b.x, b.y)) continue
+    const uid = typeof b.uid === 'string' && b.uid ? b.uid : `b:${b.id}:${b.x},${b.y}`
+    base.productionBuildings.push(turned({ id: b.id, x: b.x, y: b.y, uid }, rotation(b.rot)))
+  }
+  for (const id of PRODUCTION_RECIPE_IDS) {
+    const saved: unknown[] = Array.isArray(data.productionJobs?.[id]) ? data.productionJobs[id] : []
+    base.productionJobs[id] = base.productionJobs[id].map((_, i) =>
+      typeof saved[i] === 'number' ? number(saved[i], 0, now + 3_600_000, now) : null,
+    )
+  }
+  const st = data.productionStorage
+  if (st && typeof st === 'object') {
+    const cleanBucket = (raw: any) => {
+      const out: Partial<Record<string, number>> = {}
+      if (raw && typeof raw === 'object') {
+        for (const { key } of RESOURCES) {
+          const n = Math.floor(number(raw[key], 0, 1e6, 0))
+          if (n > 0) out[key] = n
+        }
+      }
+      return out
+    }
+    base.productionStorage = {
+      barnTrough: cleanBucket(st.barnTrough),
+      coopFeeder: cleanBucket(st.coopFeeder),
+      quarryCount: Math.floor(number(st.quarryCount, 0, 1e9, 0)),
+    }
+  }
+  for (const id of BUFF_IDS) {
+    base.buffs[id] = number(data.buffs?.[id], 0, now + 86_400_000, 0)
+  }
+  base.stationLevels = {}
+  if (data.stationLevels && typeof data.stationLevels === 'object') {
+    for (const [k, v] of Object.entries<any>(data.stationLevels)) {
+      if (typeof v === 'number' && v >= 1 && v <= 5) base.stationLevels[k] = Math.floor(v)
+    }
+  }
+  base.stationJobs = {}
+  if (data.stationJobs && typeof data.stationJobs === 'object') {
+    for (const [k, list] of Object.entries<any>(data.stationJobs)) {
+      if (!Array.isArray(list)) continue
+      base.stationJobs[k] = list.slice(0, 6).map((j: any) =>
+        j && typeof j.recipe === 'string' && typeof j.endsAt === 'number'
+          ? { recipe: j.recipe, endsAt: number(j.endsAt, 0, now + 3_600_000, now) }
+          : null,
+      )
+    }
+  }
+  base.extraHelpers = {
+    capybara: Math.floor(number(data.extraHelpers?.capybara, 0, 5, 0)),
+    fisher_cat: Math.floor(number(data.extraHelpers?.fisher_cat, 0, 5, 0)),
+    tinker_raccoon: Math.floor(number(data.extraHelpers?.tinker_raccoon, 0, 5, 0)),
+  }
+  base.autoRecipes = data.autoRecipes && typeof data.autoRecipes === 'object' ? { ...data.autoRecipes } : {}
+  base.helperPerks = { ...defaultHelperPerks(), ...(data.helperPerks ?? {}) }
+  base.cookingMastery = data.cookingMastery && typeof data.cookingMastery === 'object' ? { ...data.cookingMastery } : {}
+  base.pantry = data.pantry && typeof data.pantry === 'object' ? { ...data.pantry } : {}
+  base.sharedPlate = data.sharedPlate ?? null
+  base.foodBuffs = Array.isArray(data.foodBuffs)
+    ? data.foodBuffs.filter((b: any) => b && typeof b.dishId === 'string' && typeof b.endsAt === 'number')
+    : []
+  base.tableDishes = data.tableDishes && typeof data.tableDishes === 'object' ? { ...data.tableDishes } : {}
+  base.lastSharedMealDay = Math.floor(number(data.lastSharedMealDay, 0, 1e9, 0))
   // the cabin goes first: it is the big investment, so anything under it gives way
   const { x, y } = data.cabin ?? {}
   const open = { ...base, placedStructures: [] }

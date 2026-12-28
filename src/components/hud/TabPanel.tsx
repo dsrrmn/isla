@@ -4,15 +4,19 @@ import { avatarBodies, avatarTints, hats } from '../../assets/sprites/avatars.ts
 import * as sfx from '../../audio/sfx.ts'
 import {
   CACHE_LOOT,
+  CHEST_HOURS,
   HELPER_IDS,
   HELPERS,
   ITEM_IDS,
   LIGHTHOUSE_STAGES,
   needsBlueprint,
+  RECIPE_IDS,
   RESOURCES,
   TOOLS,
   type ToolId,
 } from '../../game/config/economy.ts'
+import { lookupDish } from '../../game/state/cooking.ts'
+import { EXTRA_HELPER_IDS } from '../../game/config/extraHelpers.ts'
 import { PLOT_IDS, POIS } from '../../game/config/mapLayout.ts'
 import {
   LIGHT_CHOICES,
@@ -20,14 +24,14 @@ import {
   setLightChoice,
   subscribeLight,
 } from '../../game/engine/lighting.ts'
-import { cozyScore, isStructure } from '../../game/state/rules.ts'
+import { accrued, cozyScore, helperRate, isStructure } from '../../game/state/rules.ts'
 import { setAvatar, useIslaStore } from '../../game/state/useIslaStore.ts'
 import { HelpModal } from '../modals/HelpModal.tsx'
 import { BuildTab } from './BuildTab.tsx'
 import type { Tab } from './Dock.tsx'
 import { HelpersTab } from './HelpersTab.tsx'
 import { ProfileSection } from './ProfileSection.tsx'
-import { PixelButton, type BuildMode } from './ui.tsx'
+import { PixelButton, useNow, type BuildMode } from './ui.tsx'
 
 function Choice<T extends string>({
   label,
@@ -59,6 +63,37 @@ function Choice<T extends string>({
 
 function IslandTab() {
   const save = useIslaStore()
+  const now = useNow(5000)
+  const { uiIcons } = getAtlas()
+
+  // Ready-to-claim station crafts across legacy jobs, production jobs, and per-station queues
+  let readyCrafts = 0
+  for (const id of RECIPE_IDS) {
+    for (const endsAt of save.jobs[id]) if (endsAt !== null && endsAt <= now) readyCrafts++
+  }
+  for (const list of Object.values(save.productionJobs ?? {})) {
+    for (const endsAt of list) if (endsAt !== null && endsAt <= now) readyCrafts++
+  }
+  for (const list of Object.values(save.stationJobs ?? {})) {
+    for (const slot of list) if (slot !== null && slot.endsAt <= now) readyCrafts++
+  }
+
+  // Harvest Chest fill percentage
+  const capHours = CHEST_HOURS[save.lighthouse]
+  let chestCur = 0
+  let chestCap = 0
+  for (const id of HELPER_IDS) {
+    const lvl = save.helpers[id].level
+    if (!lvl) continue
+    chestCur += accrued(save, id, now)
+    chestCap += helperRate(lvl, id) * capHours
+  }
+  const chestPct = chestCap > 0 ? Math.min(100, Math.round((chestCur / chestCap) * 100)) : 0
+  const activeFood = (save.foodBuffs ?? []).filter((b) => b.endsAt > now).slice(0, 2)
+  const hiredCount =
+    HELPER_IDS.filter((id) => save.helpers[id].level > 0).length +
+    EXTRA_HELPER_IDS.filter((id) => (save.extraHelpers?.[id] ?? 0) > 0).length
+
   const stats: [string, string | number][] = [
     ['Plots bought', `${save.plots.length} / ${PLOT_IDS.length}`],
     ['Cozy Score', cozyScore(save)],
@@ -66,6 +101,7 @@ function IslandTab() {
     ['Island Cabin', save.cabin ? 'Built' : 'Not built'],
     ['Cabin furnishings', save.cabinDecor.length],
     ['Outdoor decor', save.placedDecor.length],
+    ['Farm buildings', save.productionBuildings.length],
     ...HELPER_IDS.map((id): [string, string] => {
       const { level } = save.helpers[id]
       return [HELPERS[id].name, level ? `Lv.${level}` : 'Not hired']
@@ -82,14 +118,49 @@ function IslandTab() {
   }
   if (save.shared) stats.push(['Heart Gems', save.inventory.heartGems])
   return (
-    <dl className="m-0" data-stats>
-      {stats.map(([label, value]) => (
-        <div key={label} className="flex justify-between gap-2 border-b-2 border-bark/30 py-0.5">
-          <dt>{label}</dt>
-          <dd className="m-0 font-bold">{value}</dd>
+    <>
+      <div className="frame frame-slot mb-2 p-1.5 text-foam" data-island-overview>
+        <div className="mb-1 flex justify-between gap-2">
+          <span>Crafts ready</span>
+          <span className={readyCrafts > 0 ? 'font-bold text-gold' : ''}>{readyCrafts}</span>
         </div>
-      ))}
-    </dl>
+        <div className="mb-1 flex items-center justify-between gap-2">
+          <span>Chest fill ({hiredCount} helpers)</span>
+          <span className="font-bold">{chestCap > 0 ? `${chestPct}%` : 'No helpers'}</span>
+        </div>
+        {chestCap > 0 && (
+          <div className="mb-1.5 h-2.5 w-full border-2 border-ink bg-mist">
+            <div className="h-full bg-gold" style={{ width: `${chestPct}%` }} />
+          </div>
+        )}
+        <div className="flex flex-wrap items-center gap-1">
+          <span>Food buffs:</span>
+          {activeFood.length === 0 ? (
+            <span className="opacity-75">None</span>
+          ) : (
+            activeFood.map((b) => {
+              const def = lookupDish(b.dishId)
+              if (!def) return null
+              const mins = Math.max(1, Math.ceil((b.endsAt - now) / 60_000))
+              return (
+                <span key={b.dishId} className="inline-flex items-center gap-0.5 rounded-sm bg-ink/60 px-1 text-[10px]">
+                  <img className="pixelated" src={uiIcons[def.icon as keyof typeof uiIcons].url} width={14} height={14} alt="" />
+                  {def.name} ({mins}m)
+                </span>
+              )
+            })
+          )}
+        </div>
+      </div>
+      <dl className="m-0" data-stats>
+        {stats.map(([label, value]) => (
+          <div key={label} className="flex justify-between gap-2 border-b-2 border-bark/30 py-0.5">
+            <dt>{label}</dt>
+            <dd className="m-0 font-bold">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </>
   )
 }
 

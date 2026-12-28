@@ -3,7 +3,7 @@ import type { Atlas } from '../../assets/atlas.ts'
 import type { BakedSprite } from '../../assets/spriteBaker.ts'
 import { PALETTE } from '../../assets/palette.ts'
 import type { AvatarBody, AvatarTint, hats } from '../../assets/sprites/avatars.ts'
-import { isRadioOn, sfxCoopSpawn, sfxCrit, stopRadio, toggleRadio } from '../../audio/sfx.ts'
+import { isRadioOn, sfxBite, sfxBlocked, sfxCast, sfxCoopSpawn, sfxCrit, stopRadio, toggleRadio } from '../../audio/sfx.ts'
 import { ROOM_H, ROOM_W } from '../config/cabinLayout.ts'
 import {
   CABIN_ITEMS,
@@ -18,12 +18,20 @@ import {
   RESOURCES,
   type Cost,
   type Resource,
-  type HelperId,
   type ItemId,
 } from '../config/economy.ts'
 import { ANIMALS } from '../config/farming.ts'
-import { cropStage, fenceLinks, hasGrass, isBaby, nearWater, produce, type Farmland } from '../state/farm.ts'
+import {
+  PRODUCTION_RECIPES,
+  type ProductionRecipeId,
+} from '../config/production.ts'
+import { EXTRA_HELPER_IDS } from '../config/extraHelpers.ts'
+import { DISH_BY_ID } from '../config/cooking.ts'
+import { EXTRA_STATIONS, stationLevelDef } from '../config/stations.ts'
+import { cropStage, fenceLinks, hasGrass, isBaby, nearWater, produce, type Farmland, type Held } from '../state/farm.ts'
 import { getHeld, heldNow } from '../state/held.ts'
+import { buildingMeta, shelterNearbyAnimals, type ProductionBuilding } from '../state/production.ts'
+import { productionUid, starterUid, stationLevelOf, stationQueueOf } from '../state/stations.ts'
 import type { AnimalActor } from './animalAI.ts'
 import {
   GRID,
@@ -53,9 +61,11 @@ import {
 import { getScene, setScene, type Scene } from '../state/scene.ts'
 import { live, sendPing, sendPose } from '../state/together.ts'
 import { bakeFogEdges } from '../../assets/spriteBaker.ts'
-import { drawRoom, SHELL } from './drawCabin.ts'
-import { createHelper, stepHelper, type HelperActor } from './helperAI.ts'
 import { createLighting, currentPhase, type Light } from './lighting.ts'
+import { drawRoom, SHELL } from './drawCabin.ts'
+import { createHelper, stepHelper, type AnyHelperId, type HelperActor } from './helperAI.ts'
+import { FISHING_TIMING, type FishingBiome } from '../config/fishing.ts'
+import { FishingController, reelZones, type FishingEvent } from './fishing.ts'
 import {
   RING,
   TILE,
@@ -97,6 +107,7 @@ export interface EngineOptions {
   atlas: Atlas
   getState: () => SaveData
   onEvent: (event: WorldEvent) => void
+  onFishing?: (event: FishingEvent) => void
   /** a finished tap that the UI may care about; null dismisses popovers */
   onTap: (target: TapTarget) => void
 }
@@ -127,9 +138,19 @@ const LONG_PRESS_MS = 500
 const EMOTE_MS = 2500
 const PING_MS = 4000
 const HEART = ['.#.#.', '#####', '#####', '.###.', '..#..']
-const HELPER_ART: Record<HelperId, ['timber_spirit_0', 'timber_spirit_1'] | ['crab_miner_0', 'crab_miner_1']> = {
+const HELPER_ART: Record<
+  AnyHelperId,
+  | ['timber_spirit_0', 'timber_spirit_1']
+  | ['crab_miner_0', 'crab_miner_1']
+  | ['capybara_0', 'capybara_1']
+  | ['fisher_cat_0', 'fisher_cat_1']
+  | ['tinker_raccoon_0', 'tinker_raccoon_1']
+> = {
   timber: ['timber_spirit_0', 'timber_spirit_1'],
   crab: ['crab_miner_0', 'crab_miner_1'],
+  capybara: ['capybara_0', 'capybara_1'],
+  fisher_cat: ['fisher_cat_0', 'fisher_cat_1'],
+  tinker_raccoon: ['tinker_raccoon_0', 'tinker_raccoon_1'],
 }
 
 const PARTICLES: Record<NodeKind, string[]> = {
@@ -178,6 +199,7 @@ const GLYPHS: Record<string, string> = {
   '7': '111001001001001',
   '8': '111101111101111',
   '9': '111101111001111',
+  L: '100100100100111',
 }
 
 const plotOrigin = (plot: string): Point => {
@@ -207,12 +229,14 @@ interface Popup {
 }
 
 export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) {
-  const { atlas, getState, onEvent, onTap } = options
+  const { atlas, getState, onEvent, onFishing, onTap } = options
   const context = canvas.getContext('2d')
   if (!context) throw new Error('2D canvas is not available')
   const ctx: CanvasRenderingContext2D = context
 
   const world = new World()
+  world.useRodFishing = true
+  const fishing = new FishingController()
   const lighting = createLighting(ctx)
   let save = getState()
   /** standing wild grass and always-wet fields, worked out when the save changes */
@@ -225,6 +249,7 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
   let placement: Placement | null = null
   let selected: string | null = null
   let hovered: string | null = null
+  let hoverEntity: { x: number; y: number; w: number; h: number; label: string } | null = null
   let time = 0
   /** swing count and target sent to the partner */
   let swings = 0
@@ -242,6 +267,7 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
   let eventClaimed = ''
   /** plots waiting their turn to puff, so a watchtower's reveal cascades */
   let puffs: { plot: string; at: number }[] = []
+  let blockedMark: { x: number; y: number; at: number } | null = null
   let particles: Particle[] = []
   let popups: Popup[] = []
   let ambient = 0
@@ -402,6 +428,13 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
     if (press || fingers.size > 2) return
     canvas.setPointerCapture(e.pointerId)
     const p = toLogical(e)
+    // Active fishing bite / reel bar reacts immediately on touch down for crisp thumb timing
+    if (!placement && fishing.state && (fishing.state.phase === 'bite' || fishing.state.phase === 'reeling')) {
+      onTap(null)
+      const ev = fishing.tap()
+      if (ev) handleFishingEvent(ev)
+      return
+    }
     // the critical ring is about timing, so it reacts on touch down
     if (!placement && world.onRing(p.x, p.y)) {
       onTap(null)
@@ -429,8 +462,12 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
     }
     if (press?.id !== e.pointerId) {
       if (e.pointerType === 'mouse' && e.buttons === 0) {
-        const plot = tileUnder(toLogical(e))?.plot
+        const lp = toLogical(e)
+        const tx = Math.floor(lp.x / TILE)
+        const ty = Math.floor(lp.y / TILE)
+        const plot = tileUnder(lp)?.plot
         hovered = !placement && !inside() && plot && buyable.has(plot) ? plot : null
+        hoverEntity = !placement && !inside() && !hovered ? findHoverEntity(tx, ty) : null
       }
       return
     }
@@ -490,6 +527,7 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
       (world.visitAt(tile.x, tile.y) || (world.nodeAt(tile.x, tile.y)?.hp ?? 0) > 0 || world.busyAt(tile.x, tile.y))
     if (onSelf(p) && !busyTile) return onTap(selfTarget())
     onTap(null)
+    if (fishing.active) fishing.cancel()
     world.press(p.x, p.y)
   }
 
@@ -503,7 +541,10 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
     if (!drag && e.type === 'pointerup') tap(e)
   }
   const noMenu = (e: Event) => e.preventDefault()
-  const onLeave = () => (hovered = null)
+  const onLeave = () => {
+    hovered = null
+    hoverEntity = null
+  }
   const onBlur = () => {
     press = null
     pinch = null
@@ -558,6 +599,12 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
   }
 
   function react(event: WorldEvent): void {
+    if (event.type === 'blocked') {
+      blockedMark = { x: event.x, y: event.y, at: performance.now() }
+      sfxBlocked()
+      return
+    }
+    if (event.type === 'sapling') return onEvent(event)
     if (event.type === 'herded') return onEvent(event)
     if (event.type === 'arrive') {
       if (event.target === 'cabin') return go('cabin')
@@ -804,20 +851,105 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
     px(PALETTE.W, x, y + 1, 2, 1)
   }
 
+  function handleFishingEvent(ev: FishingEvent): void {
+    if (ev.type === 'bite') {
+      sfxBite()
+      burst(ev.target.x * TILE + 8, ev.target.y * TILE + 8, [PALETTE.W, PALETTE.T, PALETTE.U], 14)
+    } else if (ev.type === 'catch') {
+      const bx = ev.target.x * TILE + 8
+      const by = ev.target.y * TILE + 8
+      if (ev.perfect) {
+        burst(bx, by, GOLD, 28)
+        sfxCrit()
+      } else {
+        burst(bx, by, [PALETTE.T, PALETTE.W, PALETTE.U], 12)
+      }
+    }
+    onFishing?.(ev)
+  }
+
+  /** Crisp 1px pixel line + animated floating or biting bobber + bite bubble. */
+  function drawFishingLine(
+    avatarPos: Point & { facing: 1 | -1 },
+    bobber: Point,
+    biting: boolean,
+    ambientFrame: number,
+  ): void {
+    const tipX = Math.round((avatarPos.x + 0.5) * TILE + avatarPos.facing * 8)
+    const tipY = Math.round(avatarPos.y * TILE + 6)
+    const bx = Math.round((bobber.x + 0.5) * TILE)
+    const by = Math.round((bobber.y + 0.5) * TILE + (biting ? 1 : ambientFrame ? 1 : 0))
+    const steps = Math.max(Math.abs(bx - tipX), Math.abs(by - tipY)) || 1
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps
+      const sag = biting ? 0 : Math.sin(t * Math.PI) * 3
+      px(PALETTE.W, tipX + (bx - tipX) * t, tipY + (by - tipY) * t + sag)
+    }
+    const bobberArt = biting
+      ? atlas.fishing.bobber_bite
+      : ambientFrame
+        ? atlas.fishing.bobber_idle_1
+        : atlas.fishing.bobber_idle_0
+    sprite(bobberArt.canvas, bx - 8, by - 9)
+    if (biting) {
+      const bob = Math.floor(time * 6) & 1
+      ctx.drawImage(
+        atlas.uiIcons.emote_alert.canvas,
+        Math.round(avatarPos.x * TILE) + 2,
+        Math.round(avatarPos.y * TILE) - 18 - bob,
+        12,
+        12,
+      )
+    }
+  }
+
+  /** Compact thumb-friendly Pixel Reel Bar rendered right above the player. */
+  function drawReelBar(): void {
+    const s = fishing.state
+    if (!s || s.phase !== 'reeling') return
+    const barW = 40
+    const barH = 7
+    const x = Math.round((world.avatar.x + 0.5) * TILE - barW / 2)
+    const y = Math.round(world.avatar.y * TILE - 14)
+    const zones = reelZones(s.rodTier, s.nearPartner)
+    px(PALETTE.K, x - 1, y - 1, barW + 2, barH + 2)
+    px(PALETTE.A, x, y, barW, barH)
+    px(
+      PALETTE.G,
+      x + Math.round(zones.greenStart * barW),
+      y + 1,
+      Math.max(2, Math.round((zones.greenEnd - zones.greenStart) * barW)),
+      barH - 2,
+    )
+    px(
+      PALETTE.Y,
+      x + Math.round(zones.goldStart * barW),
+      y + 1,
+      Math.max(2, Math.round((zones.goldEnd - zones.goldStart) * barW)),
+      barH - 2,
+    )
+    const cx = x + Math.round(s.cursor * (barW - 2))
+    px(PALETTE.K, cx - 1, y - 1, 4, barH + 2)
+    px(PALETTE.W, cx, y - 1, 2, barH + 2)
+  }
+
   function drawAvatar(
     a: Point & { facing: 1 | -1; walkTime: number; swingAge: number },
     look: AvatarLook,
     walking: boolean,
     ambientFrame: number,
     actionFrame: number,
+    casting = false,
   ): void {
     const frames = atlas.tintedAvatars[look.body][look.tint]
     const art =
-      a.swingAge < SWING_POSE
-        ? frames.avatar_swing
-        : walking
-          ? actionFrame ? frames.avatar_walk_1 : frames.avatar_walk_0
-          : ambientFrame ? frames.avatar_idle_1 : frames.avatar_idle_0
+      casting
+        ? frames.avatar_cast
+        : a.swingAge < SWING_POSE
+          ? frames.avatar_swing
+          : walking
+            ? actionFrame ? frames.avatar_walk_1 : frames.avatar_walk_0
+            : ambientFrame ? frames.avatar_idle_1 : frames.avatar_idle_0
     // One hop per tile walked
     const hop = walking ? Math.abs(Math.sin(a.walkTime * Math.PI * WALK_SPEED)) * 4 : 0
     const x = Math.round(a.x * TILE)
@@ -849,6 +981,15 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
     ctx.scale(helper.facing, 1)
     ctx.drawImage(art.canvas, -TILE / 2, 0)
     ctx.restore()
+    if (helper.id === 'fisher_cat' && helper.mode === 'work' && helper.spot) {
+      const tipX = Math.round((helper.x + 0.5) * TILE + helper.facing * 7)
+      const tipY = Math.round(helper.y * TILE + 5)
+      const bx = Math.round((helper.spot.x + 0.5) * TILE)
+      const by = Math.round((helper.spot.y + 0.5) * TILE)
+      const steps = Math.max(Math.abs(bx - tipX), Math.abs(by - tipY)) || 1
+      for (let i = 0; i <= steps; i++) px(PALETTE.W, tipX + ((bx - tipX) * i) / steps, tipY + ((by - tipY) * i) / steps)
+      px(PALETTE.C, bx - 1, by - 1, 2, 2)
+    }
   }
 
   function drawChest(x: number, y: number, rot?: Rotation): void {
@@ -909,7 +1050,14 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
       {
         depth: world.avatar.y + 0.1,
         paint: () =>
-          drawAvatar(world.avatar, save.avatar, world.avatar.path.length > 0, ambientFrame, actionFrame),
+          drawAvatar(
+            world.avatar,
+            save.avatar,
+            world.avatar.path.length > 0,
+            ambientFrame,
+            actionFrame,
+            fishing.active,
+          ),
       },
     ]
     addPartner(items, ambientFrame, actionFrame)
@@ -941,6 +1089,14 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
       items.push({ depth: item.y, paint: () => (item.id === 'fence_gate' ? drawGate(item) : drawItem(item, ambientFrame)) })
     }
     const now = Date.now()
+    for (const b of save.productionBuildings ?? []) {
+      const def = buildingMeta(b.id)
+      if (!inView(b.x, b.y) && !inView(b.x + def.w - 1, b.y + def.h - 1)) continue
+      items.push({
+        depth: b.y + def.h - 1,
+        paint: () => drawProductionBuilding(b, now),
+      })
+    }
     for (const crop of save.plantedCrops) {
       if (!inView(crop.x, crop.y)) continue
       const image = atlas.farm[`crop_${crop.kind}_${cropStage(save, crop, now) as 0 | 1 | 2 | 3}`]
@@ -980,6 +1136,65 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
       })
     }
     items.sort((a, b) => a.depth - b.depth).forEach((item) => item.paint())
+  }
+
+  function drawStationBadge(x: number, y: number, wTiles: number, uid: string, now: number): void {
+    const level = stationLevelOf(save, uid)
+    if (level > 1) {
+      text(`L${level}`, x + wTiles * 8, y - 5, PALETTE.Y)
+    }
+    const queue = stationQueueOf(save, uid).filter((j): j is { recipe: string; endsAt: number } => j !== null)
+    if (!queue.length) return
+    const active = queue.find((j) => j.endsAt > now)
+    if (!active) return
+    const baseSec =
+      active.recipe in RECIPES
+        ? RECIPES[active.recipe as keyof typeof RECIPES].seconds
+        : active.recipe in PRODUCTION_RECIPES
+          ? PRODUCTION_RECIPES[active.recipe as ProductionRecipeId].seconds
+          : 30
+    const totalMs = (baseSec / stationLevelDef(level).speed / (save.shared?.together ? 2 : 1)) * 1000
+    const pct = Math.max(0, Math.min(1, 1 - (active.endsAt - now) / totalMs))
+    const bw = 14
+    const bx = Math.round(x + wTiles * 8 - bw / 2)
+    const by = Math.round(y + 1)
+    px(PALETTE.K, bx, by, bw, 3)
+    px(PALETTE.A, bx + 1, by + 1, bw - 2, 1)
+    px(PALETTE.L, bx + 1, by + 1, Math.round((bw - 2) * pct), 1)
+  }
+
+  function drawProductionBuilding(b: ProductionBuilding, now: number): void {
+    const def = buildingMeta(b.id)
+    const x = b.x * TILE
+    const y = b.y * TILE
+    const art = atlas.structures[b.id]
+    sprite(art.canvas, x, y)
+    const isShelter = !(b.id in EXTRA_STATIONS) && (def.stationType === 'barn' || def.stationType === 'coop')
+    if (isShelter) {
+      const ready = shelterNearbyAnimals(save, def.stationType as 'barn' | 'coop', b).some(
+        ([, a]) => produce(a, now) > 0,
+      )
+      if (ready) {
+        const bob = Math.floor(time * 3) & 1
+        ctx.drawImage(atlas.uiIcons.emote_alert.canvas, x + def.w * 8 - 6, y - 10 - bob, 12, 12)
+      }
+      return
+    }
+    const uid = b.uid ?? productionUid(b.id, b.x, b.y)
+    const jobs = stationQueueOf(save, uid).filter((j): j is { recipe: string; endsAt: number } => j !== null)
+    const matching = (Object.keys(PRODUCTION_RECIPES) as ProductionRecipeId[]).filter(
+      (id) => PRODUCTION_RECIPES[id].station === def.stationType,
+    )
+    const legacyTimes = matching.flatMap((id) =>
+      (save.productionJobs?.[id] ?? []).filter((t): t is number => t !== null),
+    )
+    const times = [...jobs.map((j) => j.endsAt), ...legacyTimes]
+    if (times.some((t) => t > now)) smoke(x + def.w * 8, y + 1)
+    if (times.some((t) => t <= now)) {
+      const bob = Math.floor(time * 3) & 1
+      ctx.drawImage(atlas.uiIcons.emote_alert.canvas, x + def.w * 8 - 6, y - 10 - bob, 12, 12)
+    }
+    drawStationBadge(x, y, def.w, uid, now)
   }
 
   function drawGate(gate: Placed): void {
@@ -1035,18 +1250,22 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
     ctx.drawImage(atlas.uiIcons[icon].canvas, x + 3, top + 1, 10, 10)
   }
 
-  /** Smoke while a batch cooks, a bubble once it can be claimed. */
+  /** Smoke while a batch cooks, a bubble once it can be claimed, plus level badge & progress bar. */
   function drawStation(station: Placed, now: number): void {
     const recipe = RECIPE_IDS.find((id) => RECIPES[id].station === station.id)
     if (!recipe) return
+    const uid = starterUid(station.id as 'sawmill' | 'kiln')
     const queue = save.jobs[recipe].filter((endsAt): endsAt is number => endsAt !== null)
+    const extraJobs = stationQueueOf(save, uid).filter((j): j is { recipe: string; endsAt: number } => j !== null)
+    const times = [...queue, ...extraJobs.map((j) => j.endsAt)]
     const x = station.x * TILE
     const y = station.y * TILE
-    if (queue.some((endsAt) => endsAt > now)) smoke(x + 9, y + 1)
-    if (queue.some((endsAt) => endsAt <= now)) {
+    if (times.some((endsAt) => endsAt > now)) smoke(x + 9, y + 1)
+    if (times.some((endsAt) => endsAt <= now)) {
       const bob = Math.floor(time * 3) & 1
       ctx.drawImage(atlas.uiIcons.emote_alert.canvas, x + 2, y - 11 - bob, 12, 12)
     }
+    drawStationBadge(x, y, 1, uid, now)
   }
 
   function drawLight(): void {
@@ -1096,7 +1315,14 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
       {
         depth: world.avatar.y + 0.1,
         paint: () =>
-          drawAvatar(world.avatar, save.avatar, world.avatar.path.length > 0, ambientFrame, actionFrame),
+          drawAvatar(
+            world.avatar,
+            save.avatar,
+            world.avatar.path.length > 0,
+            ambientFrame,
+            actionFrame,
+            fishing.active,
+          ),
       },
     ]
     const lights: Light[] = []
@@ -1106,6 +1332,17 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
       // rugs lie under everything and wall items hang behind it
       const depth = layer === 'rug' ? -2 : layer === 'wall' ? -1 : y + h - 1
       items.push({ depth, paint: () => turnedSprite(atlas.indoor, id, art(id), rot, x * TILE, y * TILE) })
+      if (id === 'wooden_table') {
+        const served = save.tableDishes?.[`${x},${y}`]
+        const dishDef = served && DISH_BY_ID[served.dishId]
+        if (dishDef) {
+          const icon = atlas.uiIcons[dishDef.icon].canvas
+          items.push({
+            depth: y + h - 0.5,
+            paint: () => ctx.drawImage(icon, Math.round(x * TILE + (w * TILE) / 2 - 6), Math.round(y * TILE + 1), 12, 12),
+          })
+        }
+      }
       if (phase !== 'night') continue
       if (id === 'standing_lamp') lights.push({ x: x * TILE + 8, y: y * TILE + 5, radius: 48 })
       if (id === 'fireplace') lights.push({ x: (x + w / 2) * TILE, y: (y + h / 2) * TILE + 1, radius: 58 })
@@ -1129,8 +1366,25 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
     const moving = !!live.pose && Math.hypot(live.pose.x - who.x, live.pose.y - who.y) > 0.05
     items.push({
       depth: who.y + 0.08,
-      paint: () => drawAvatar(who, friend.look, moving, ambientFrame, actionFrame),
+      paint: () => {
+        drawAvatar(who, friend.look, moving, ambientFrame, actionFrame)
+        drawPartnerHeld(who, live.partnerHeld)
+      },
     })
+  }
+
+  /** Shows what crop or tool the partner is holding while herding or farming together. */
+  function drawPartnerHeld(at: Point & { facing: 1 | -1 }, held: Held): void {
+    if (!held) return
+    const info = RESOURCES.find((r) => r.key === held)
+    if (!info) return
+    const icon = atlas.uiIcons[info.icon]?.canvas
+    if (!icon) return
+    const hx = Math.round(at.x * TILE + (at.facing > 0 ? 11 : -5))
+    const hy = Math.round(at.y * TILE + 2)
+    px(PALETTE.K, hx - 1, hy - 1, 10, 10)
+    px(PALETTE.W, hx, hy, 8, 8)
+    ctx.drawImage(icon, hx, hy, 8, 8)
   }
 
   /** Dissolves to ink and back through a doorway. */
@@ -1210,6 +1464,74 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
   }
 
   /** Pulsing outline on the plot under the mouse or awaiting confirmation. */
+  /** Finds an interactable structure, building, animal, sapling, or POI on tile (tx, ty). */
+  function findHoverEntity(tx: number, ty: number): { x: number; y: number; w: number; h: number; label: string } | null {
+    if (!world.isOpen(tx, ty)) return null
+    const animal = world.herd.actors.find((a) => Math.round(a.x) === tx && Math.round(a.y) === ty)
+    if (animal) {
+      return {
+        x: Math.round(animal.x * TILE),
+        y: Math.round(animal.y * TILE),
+        w: TILE,
+        h: TILE,
+        label: animal.record.name || animal.kind[0].toUpperCase() + animal.kind.slice(1),
+      }
+    }
+    const b = save.productionBuildings.find((p) => {
+      const m = buildingMeta(p.id)
+      return tx >= p.x && tx < p.x + m.w && ty >= p.y && ty < p.y + m.h
+    })
+    if (b) {
+      const m = buildingMeta(b.id)
+      return { x: b.x * TILE, y: b.y * TILE, w: m.w * TILE, h: m.h * TILE, label: m.name }
+    }
+    const st = placedItems(save).find((p) => p.x === tx && p.y === ty)
+    if (st) {
+      return { x: st.x * TILE, y: st.y * TILE, w: TILE, h: TILE, label: ITEMS[st.id]?.name ?? st.id }
+    }
+    const node = world.nodeAt(tx, ty)
+    if (node && node.hp > 0 && !isMature(node)) {
+      return {
+        x: node.x * TILE,
+        y: node.y * TILE,
+        w: TILE,
+        h: TILE,
+        label: node.kind === 'bamboo' ? 'Bamboo Shoot' : 'Palm Sapling',
+      }
+    }
+    const poi = POIS.find((p) => tx >= p.x && tx < p.x + p.w && ty >= p.y && ty < p.y + p.h)
+    if (poi) {
+      return { x: poi.x * TILE, y: poi.y * TILE, w: poi.w * TILE, h: poi.h * TILE, label: poi.id.replace(/_/g, ' ') }
+    }
+    return null
+  }
+
+  /** Subtle pixel outline & floating desktop label for hovered interactables. */
+  function drawHoverEntity(): void {
+    if (!hoverEntity || inside()) return
+    const { x, y, w, h, label } = hoverEntity
+    px(PALETTE.Y, x, y, w, 1)
+    px(PALETTE.Y, x, y + h - 1, w, 1)
+    px(PALETTE.Y, x, y, 1, h)
+    px(PALETTE.Y, x + w - 1, y, 1, h)
+    const dpr = Number(canvas.dataset.dpr) || 1
+    const size = Math.round(9 * dpr)
+    const sx = Math.round(offX + (x + w / 2 + shift()) * scale)
+    const sy = Math.round(offY + y * scale - size - 8)
+    ctx.save()
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.font = `${size}px Silkscreen, monospace`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'top'
+    const pad = Math.round(4 * dpr)
+    const tw = ctx.measureText(label).width + pad * 2
+    ctx.fillStyle = PALETTE.K
+    ctx.fillRect(Math.round(sx - tw / 2), sy, Math.round(tw), size + 6)
+    ctx.fillStyle = PALETTE.W
+    ctx.fillText(label, sx, sy + 3)
+    ctx.restore()
+  }
+
   function drawSelection(tick: number): void {
     canvas.dataset.selected = selected ?? ''
     canvas.dataset.hovered = hovered ?? ''
@@ -1270,7 +1592,7 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
     if (!world.ring) return
     const { x, y } = centre(world.ring.node)
     const { age } = world.ring
-    const aligned = ringAligned(age, world.ringWide)
+    const aligned = ringAligned(age, world.ringWide || (save.buffs?.crit ?? 0) > Date.now())
     circle(x, y, RING.target, PALETTE.Y, true)
     circle(x, y, ringRadius(age), aligned ? PALETTE.Y : PALETTE.W, true)
     if (aligned) circle(x, y, ringRadius(age) - 1, PALETTE.W, false)
@@ -1413,6 +1735,26 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
   }
 
   /** A pulsing beacon on the pinged tile, drawn over fog too. */
+  /** Brief pixel "X" indicator when a tapped tile has no valid A* path. */
+  function drawBlocked(): void {
+    if (!blockedMark) return
+    const age = performance.now() - blockedMark.at
+    if (age > 700) {
+      blockedMark = null
+      return
+    }
+    ctx.globalAlpha = Math.max(0, 1 - age / 700)
+    const ox = blockedMark.x * TILE + 4
+    const oy = blockedMark.y * TILE + 4
+    for (let i = 0; i < 8; i++) {
+      px(PALETTE.K, ox + i, oy + i + 1, 2, 2)
+      px(PALETTE.K, ox + 6 - i, oy + i + 1, 2, 2)
+      px(PALETTE.C, ox + i, oy + i, 2, 2)
+      px(PALETTE.C, ox + 6 - i, oy + i, 2, 2)
+    }
+    ctx.globalAlpha = 1
+  }
+
   function drawPing(): void {
     const ping = live.ping
     const age = ping ? performance.now() - ping.at : PING_MS
@@ -1480,11 +1822,25 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
       const now = Date.now()
       for (const station of save.placedStructures) drawStation(station, now)
       if (world.casting) drawBobber(world.casting)
+      if (fishing.state) {
+        drawFishingLine(world.avatar, fishing.state.target, fishing.state.phase === 'bite', ambientFrame)
+      }
+      if (partner && live.partnerFishing?.isFishing) {
+        drawFishingLine(
+          partner,
+          { x: live.partnerFishing.bobberX, y: live.partnerFishing.bobberY },
+          false,
+          ambientFrame,
+        )
+      }
       drawFog()
       drawLight()
       drawSelection(tick)
+      drawHoverEntity()
       drawPlacement()
       drawRing()
+      drawReelBar()
+      drawBlocked()
       drawPing()
     }
     for (const p of particles) {
@@ -1537,7 +1893,16 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
         helpers.push(createHelper(id, world))
       }
     }
-    helpers = helpers.filter((h) => save.helpers[h.id].level)
+    for (const id of EXTRA_HELPER_IDS) {
+      if ((save.extraHelpers?.[id] ?? 0) > 0 && !helpers.some((h) => h.id === id)) {
+        helpers.push(createHelper(id, world))
+      }
+    }
+    helpers = helpers.filter((h) =>
+      h.id === 'timber' || h.id === 'crab'
+        ? save.helpers[h.id].level > 0
+        : (save.extraHelpers?.[h.id] ?? 0) > 0,
+    )
   }
 
   function frame(now: number): void {
@@ -1569,6 +1934,12 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
     watchEvent()
     for (const event of world.update(dt, elapsed)) react(event)
     updatePartner(dt)
+    if (fishing.active && world.avatar.path.length > 0) fishing.cancel()
+    const nearPartnerForFish =
+      !!partner &&
+      Math.hypot(partner.x - world.avatar.x, partner.y - world.avatar.y) <= FISHING_TIMING.partnerRange
+    const fishEv = fishing.update(dt, nearPartnerForFish)
+    if (fishEv) handleFishingEvent(fishEv)
     const a = world.avatar
     sendPose({
       x: Math.round(a.x * 100) / 100,
@@ -1577,6 +1948,15 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
       swings,
       node: target,
       scene: getScene(),
+      held: heldNow(save.inventory),
+      fishing: fishing.state
+        ? {
+            isFishing: true,
+            bobberX: fishing.state.target.x,
+            bobberY: fishing.state.target.y,
+            rodTier: fishing.state.rodTier,
+          }
+        : null,
     })
     for (const helper of helpers) {
       const node = stepHelper(helper, dt, world)
@@ -1623,6 +2003,27 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
   ]
 
   return {
+    /** Starts active fishing cast at a water tile adjacent to the avatar. */
+    startFishing(x: number, y: number, biome: FishingBiome, useBait: boolean): void {
+      const rodTier = save.tools.fishing_rod ?? 0
+      if (rodTier < 1) return
+      const nearPartner =
+        !!partner &&
+        Math.hypot(partner.x - world.avatar.x, partner.y - world.avatar.y) <= FISHING_TIMING.partnerRange
+      if (x !== world.avatar.x) world.avatar.facing = x > world.avatar.x ? 1 : -1
+      fishing.cast({
+        target: { x, y },
+        biome,
+        rodTier,
+        useBait,
+        isNight: currentPhase() === 'night',
+        together: !!save.shared?.together,
+        nearPartner,
+      })
+      sfxCast()
+      burst(x * TILE + 8, y * TILE + 8, [PALETTE.W, PALETTE.T], 8)
+    },
+    cancelFishing: () => fishing.cancel(),
     reveal,
     loot,
     celebrate,

@@ -5,6 +5,13 @@ import {
   HELPERS,
   MAX_HELPER_LEVEL,
 } from '../../game/config/economy.ts'
+import {
+  EXTRA_HELPER_IDS,
+  EXTRA_HELPER_MAX_LEVEL,
+  EXTRA_HELPERS,
+  type HelperPerkKey,
+} from '../../game/config/extraHelpers.ts'
+import { defaultHelperPerks } from '../../game/state/cooking.ts'
 import { canAfford, chestLoot, helperRate } from '../../game/state/rules.ts'
 import { dispatch, useIslaStore } from '../../game/state/useIslaStore.ts'
 import { CostList, PixelButton, useNow } from './ui.tsx'
@@ -14,7 +21,28 @@ export function HelpersTab() {
   const now = useNow(1000)
   const { helpers } = getAtlas()
   const loot = chestLoot(save, now)
-  const art = { timber: helpers.timber_spirit_0, crab: helpers.crab_miner_0 }
+  const perks = { ...defaultHelperPerks(), ...(save.helperPerks ?? {}) }
+  const art = {
+    timber: helpers.timber_spirit_0,
+    crab: helpers.crab_miner_0,
+    capybara: helpers.capybara_0,
+    fisher_cat: helpers.fisher_cat_0,
+    tinker_raccoon: helpers.tinker_raccoon_0,
+  }
+  const corePerk: Record<'timber' | 'crab', { key: HelperPerkKey; label: string; statusOn: string; statusOff: string }> = {
+    timber: {
+      key: 'timberReplant',
+      label: 'Auto-replant Saplings/Shoots',
+      statusOn: 'Replanting Trees',
+      statusOff: 'Gathering Wood',
+    },
+    crab: {
+      key: 'crabBoost',
+      label: '+15% Quarry/Kiln speed (4 tiles)',
+      statusOn: 'Boosting Kiln & Quarry',
+      statusOff: 'Mining Stone',
+    },
+  }
 
   return (
     <>
@@ -23,32 +51,99 @@ export function HelpersTab() {
         {Object.keys(loot).length ? <CostList cost={loot} /> : 'empty'}. Tap the chest to walk over and collect.
         {save.shared?.together && ' Together: helpers earn double.'}
       </p>
+
       {HELPER_IDS.map((id) => {
         const def = HELPERS[id]
         const { level } = save.helpers[id]
         const maxed = level >= MAX_HELPER_LEVEL
         const cost = level ? def.upgrade(level) : def.hire
+        const p = corePerk[id]
+        const on = perks[p.key]
         return (
-          <div key={id} className="mb-2 flex items-center gap-2" data-helper={id}>
-            <img className="pixelated" src={art[id].url} width={32} height={32} alt="" />
-            <div className="min-w-0 flex-1">
-              <div className="font-bold">
-                {def.name} {level ? `Lv.${level}` : ''}
+          <div key={id} className="mb-2 border-b-2 border-bark/20 pb-2" data-helper={id}>
+            <div className="flex items-center gap-2">
+              <img className="pixelated shrink-0" src={art[id].url} width={32} height={32} alt="" />
+              <div className="min-w-0 flex-1">
+                <div className="font-bold">
+                  {def.name} {level ? `Lv.${level}` : ''}
+                </div>
+                <div className="opacity-85">
+                  {level ? (on ? p.statusOn : p.statusOff) : 'Not hired'}
+                </div>
+                <div>
+                  {level
+                    ? `${helperRate(level, id)}/hr ${def.resource}`
+                    : `${helperRate(1, id)}/hr ${def.resource} when hired`}
+                  {level > 0 && !maxed && `, next ${helperRate(level + 1, id)}/hr`}
+                </div>
+                {!maxed && <CostList cost={cost} have={save.inventory} />}
               </div>
-              <div>
-                {level
-                  ? `${helperRate(level, id)}/hr ${def.resource}`
-                  : `${helperRate(1, id)}/hr ${def.resource} when hired`}
-                {level > 0 && !maxed && `, next ${helperRate(level + 1, id)}/hr`}
-              </div>
-              {!maxed && <CostList cost={cost} have={save.inventory} />}
+              <PixelButton
+                disabled={maxed || !canAfford(save.inventory, cost)}
+                onClick={() => void dispatch({ type: level ? 'upgradeHelper' : 'hire', id })}
+              >
+                {maxed ? 'Max' : level ? 'Upgrade' : 'Hire'}
+              </PixelButton>
             </div>
-            <PixelButton
-              disabled={maxed || !canAfford(save.inventory, cost)}
-              onClick={() => void dispatch({ type: level ? 'upgradeHelper' : 'hire', id })}
-            >
-              {maxed ? 'Max' : level ? 'Upgrade' : 'Hire'}
-            </PixelButton>
+            {level > 0 && (
+              <div className="mt-1 flex items-center justify-between gap-2">
+                <span className="opacity-85">{p.label}</span>
+                <PixelButton
+                  active={on}
+                  onClick={() => void dispatch({ type: 'setHelperPerk', key: p.key, on: !on })}
+                >
+                  {on ? 'ON' : 'OFF'}
+                </PixelButton>
+              </div>
+            )}
+          </div>
+        )
+      })}
+
+      {EXTRA_HELPER_IDS.map((id) => {
+        const def = EXTRA_HELPERS[id]
+        const level = save.extraHelpers?.[id] ?? 0
+        const maxed = level >= EXTRA_HELPER_MAX_LEVEL
+        const cost = level ? def.upgrade(level) : def.hire
+        const perkKey: HelperPerkKey =
+          id === 'capybara' ? 'capybaraTend' : id === 'fisher_cat' ? 'fisherCast' : 'tinkerAuto'
+        const on = perks[perkKey]
+        const rateSuffix = id === 'tinker_raccoon' ? '% craft speed' : '/hr'
+        return (
+          <div key={id} className="mb-2 border-b-2 border-bark/20 pb-2" data-helper={id}>
+            <div className="flex items-center gap-2">
+              <img className="pixelated shrink-0" src={art[id].url} width={32} height={32} alt="" />
+              <div className="min-w-0 flex-1">
+                <div className="font-bold">
+                  {def.name} {level ? `Lv.${level}` : ''}
+                </div>
+                <div className="opacity-85">{level ? def.statusIdle : def.role}</div>
+                <div>
+                  {level
+                    ? `${id === 'tinker_raccoon' ? '+' : ''}${def.rates[level - 1]}${rateSuffix}`
+                    : `${id === 'tinker_raccoon' ? '+' : ''}${def.rates[0]}${rateSuffix} when hired`}
+                  {level > 0 && !maxed && `, next ${id === 'tinker_raccoon' ? '+' : ''}${def.rates[level]}${rateSuffix}`}
+                </div>
+                {!maxed && <CostList cost={cost} have={save.inventory} />}
+              </div>
+              <PixelButton
+                disabled={maxed || !canAfford(save.inventory, cost)}
+                onClick={() => void dispatch({ type: 'hireOrUpgradeExtra', id, fromLevel: level })}
+              >
+                {maxed ? 'Max' : level ? 'Upgrade' : 'Hire'}
+              </PixelButton>
+            </div>
+            {level > 0 && (
+              <div className="mt-1 flex items-center justify-between gap-2">
+                <span className="opacity-85">{def.perkLabel}</span>
+                <PixelButton
+                  active={on}
+                  onClick={() => void dispatch({ type: 'setHelperPerk', key: perkKey, on: !on })}
+                >
+                  {on ? 'ON' : 'OFF'}
+                </PixelButton>
+              </div>
+            )}
           </div>
         )
       })}

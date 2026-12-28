@@ -18,7 +18,15 @@ import {
   type ToolId,
 } from '../config/economy.ts'
 import { ANIMALS, CAN_CHARGES } from '../config/farming.ts'
+import { findPathAStar, type CanWalk } from './pathfinding.ts'
+import {
+  BUFF_DROPS_MULT,
+  BUFF_SWING_MULT,
+  type BuffId,
+} from '../config/production.ts'
+import { foodBuffBonus } from '../state/cooking.ts'
 import { animalsOf, farmAction, produce, isBaby, type Held } from '../state/farm.ts'
+import { buildingFootprint, type ProductionBuilding } from '../state/production.ts'
 import { Herd, type Ground } from './animalAI.ts'
 import {
   GRID,
@@ -99,21 +107,29 @@ export type Visit =
   | 'geode'
   | StationId
   | `poi:${string}`
-  /** the cabin door from outside, the doormat and the radio from inside */
+  /** the cabin door from outside, the doormat, radio, stove and served table dish from inside */
   | 'cabin'
   | 'doormat'
   | 'radio'
+  | 'stove'
+  | `tableDish:${string}`
   /** a fished-out spot, with Fish Fry in hand */
   | `restock:${number},${number}`
   /** farm work on a tile with whatever is in hand */
   | `chore:${number},${number}`
   | `animal:${string}`
+  /** Step F production buildings (anchored at top-left tile) */
+  | `building:${number},${number}`
+  /** Step G active fishing cast target */
+  | `fish:${number},${number}`
 
 export type WorldEvent =
   | { type: 'hit'; node: NodeState; amount: number; crit: boolean }
   | { type: 'break' | 'ring' | 'miss' | 'respawn'; node: NodeState }
   | { type: 'arrive'; target: Visit }
   | { type: 'herded'; moves: { id: string; x: number; y: number }[] }
+  | { type: 'blocked'; x: number; y: number }
+  | { type: 'sapling'; x: number; y: number; kind: 'palm' | 'bamboo' }
 
 type Intent =
   /** total is the longest estimate seen, so the progress bar never runs backwards */
@@ -164,35 +180,15 @@ export const PROXIMITY_BONUS = 1.3
 export const ringAligned = (age: number, wide = false): boolean =>
   Math.abs(ringRadius(age) - RING.target) <= RING.tolerance * (wide ? PROXIMITY_BONUS : 1)
 
-export type CanWalk = (x: number, y: number) => boolean
+export type { CanWalk }
 
-/** Breadth-first search over walkable tiles. Returns the steps after `from`, or null. */
-export function findPath(
+/** Strict 4-directional A* over walkable tiles. Returns steps after `from`, or null. */
+export const findPath = (
   from: Point,
   isGoal: (p: Point) => boolean,
   canWalk: CanWalk,
-): Point[] | null {
-  // each entry remembers where it was reached from; the path is only built for the winner
-  const queue: (Point & { back: number })[] = [{ x: from.x, y: from.y, back: -1 }]
-  const seen = new Set([`${from.x},${from.y}`])
-  for (let i = 0; i < queue.length; i++) {
-    const here = queue[i]
-    if (isGoal(here)) {
-      const path: Point[] = []
-      for (let at = here; at.back >= 0; at = queue[at.back]) path.unshift({ x: at.x, y: at.y })
-      return path
-    }
-    for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) {
-      const x = here.x + dx
-      const y = here.y + dy
-      const key = `${x},${y}`
-      if (seen.has(key) || !canWalk(x, y)) continue
-      seen.add(key)
-      queue.push({ x, y, back: i })
-    }
-  }
-  return null
-}
+  hint?: Point,
+): Point[] | null => findPathAStar(from, isGoal, canWalk, hint)
 
 export class World {
   nodes: NodeState[] = tiles.flatMap((t) => (t.node ? [freshNode(t.node, t.x, t.y)] : []))
@@ -223,10 +219,15 @@ export class World {
   private looted = new Set<string>()
   private repaired = new Set<string>()
   private stations: Placed[] = []
+  private buildings: ProductionBuilding[] = []
+  private buffs: Partial<Record<BuffId, number>> = {}
   /** tile keys the save says are felled, mined or fished out */
   private depleted = new Set<string>()
   private fry = 0
-  private tools: Record<ToolId, number> = { axe: 1, pickaxe: 1 }
+  private tools: Record<ToolId, number> & { fishing_rod?: number } = { axe: 1, pickaxe: 1 }
+  private poolStock: Record<string, number> = {}
+  /** true when caller opted into Step G interactive rod casting */
+  useRodFishing = false
   /** fractions left over from 1.5x yields, paid out on a later hit */
   private carry: Partial<Record<Resource, number>> = {}
   private intent: Intent | null = null
@@ -248,9 +249,12 @@ export class World {
 
   setProgress(progress: {
     plots: string[]
-    tools: Record<ToolId, number>
+    tools: Record<ToolId, number> & { fishing_rod?: number }
+    poolStock?: Record<string, number>
     placedStructures?: Placed[]
     placedDecor?: Placed[]
+    productionBuildings?: ProductionBuilding[]
+    buffs?: Partial<Record<BuffId, number>>
     lootedPois?: string[]
     repairedPois?: string[]
     cabin?: Point | null
@@ -281,12 +285,24 @@ export class World {
     this.syncNodes(progress.depleted ?? [], progress.planted ?? [])
     this.plots = new Set(progress.plots)
     this.tools = progress.tools
+    this.poolStock = progress.poolStock ?? {}
+    for (const node of this.nodes) {
+      if (!FISH_NODES.includes(node.kind)) continue
+      const key = tileKey(node.x, node.y)
+      if (this.depleted.has(key)) node.hp = 0
+      else if (typeof this.poolStock[key] === 'number') node.hp = this.poolStock[key]
+    }
     this.stations = progress.placedStructures ?? []
+    this.buildings = progress.productionBuildings ?? []
+    this.buffs = progress.buffs ?? {}
     this.blocked = new Set(
       [...this.stations, ...(progress.placedDecor ?? [])]
         .filter((item) => !ITEMS[item.id].walkable)
         .map((item) => tileKey(item.x, item.y)),
     )
+    for (const b of this.buildings) {
+      for (const t of buildingFootprint(b.id, b.x, b.y, b.rot)) this.blocked.add(tileKey(t.x, t.y))
+    }
     for (const t of this.cabin ? cabinTiles(this.cabin) : []) this.blocked.add(tileKey(t.x, t.y))
     this.gates = new Map(
       (progress.placedDecor ?? []).filter((p) => p.id === 'fence_gate').map((p) => [tileKey(p.x, p.y), p]),
@@ -397,10 +413,12 @@ export class World {
     if (this.ring && this.ring.node.hp <= 0) this.ring = null
   }
 
-  /** A felled tree or mined boulder leaves open land; stumps, rubble and empty pools stay. */
+  /** A felled tree, mined boulder, or immature sapling/shoot is walkable; mature nodes block. */
   private standing(x: number, y: number): boolean {
     const node = this.nodeAt(x, y)
-    return !!node && (node.hp > 0 || !CLEARED_NODES.includes(node.kind))
+    if (!node) return false
+    if (!isMature(node)) return false
+    return node.hp > 0 || !CLEARED_NODES.includes(node.kind)
   }
 
   /** Where the Harvest Chest stands now. */
@@ -482,22 +500,18 @@ export class World {
   }
 
   /**
-   * Path to a free tile matching the goal. Nodes and props can wall off whole strips of the map,
-   * so when there is no clear way round, islanders squeeze past them.
+   * Strict A* route to a reachable walkable tile matching `isGoal`.
+   * Never clips through obstacles, water, fences, or furniture.
    */
   route(
     from: Point,
     isGoal: (p: Point) => boolean,
     canWalk: CanWalk = this.canWalk,
-    isLand: CanWalk = this.isLand,
+    _isLand: CanWalk = this.isLand,
+    hint?: Point,
   ): Point[] | null {
     const stand = (p: Point) => isGoal(p) && canWalk(p.x, p.y)
-    return (
-      findPath(from, stand, canWalk) ??
-      findPath(from, stand, isLand) ??
-      // last resort: perch on the neighbouring prop or node when it is the only way to reach
-      findPath(from, isGoal, isLand)
-    )
+    return findPathAStar(from, stand, canWalk, hint)
   }
 
   nodeAt(x: number, y: number): NodeState | undefined {
@@ -508,6 +522,10 @@ export class World {
   visitAt(x: number, y: number): Visit | undefined {
     if (this.geode?.x === x && this.geode.y === y) return 'geode'
     if (this.cabin && cabinTiles(this.cabin).some((t) => t.x === x && t.y === y)) return 'cabin'
+    const b = this.buildings.find((p) =>
+      buildingFootprint(p.id, p.x, p.y, p.rot).some((t) => t.x === x && t.y === y),
+    )
+    if (b) return `building:${b.x},${b.y}`
     const poi = this.visitablePoi(x, y)
     if (poi) return `poi:${poi.id}`
     const id = this.stations.find((p) => p.x === x && p.y === y)?.id
@@ -534,15 +552,29 @@ export class World {
       this.visit('doormat', [{ x, y }], 0)
     } else if (item?.id === 'retro_radio') {
       this.visit('radio', [{ x, y }], 1)
+    } else if (item?.id === 'kitchen_stove') {
+      this.visit('stove', [{ x, y }], 1)
+    } else if (item?.id === 'wooden_table' && this.save?.tableDishes?.[`${item.x},${item.y}`]) {
+      this.visit(`tableDish:${item.x},${item.y}`, footprint(item.id, item.x, item.y, item.rot), 1)
     } else {
       const open = this.canWalkRoom(x, y)
-      this.walkTo((p) => (open ? p.x === x && p.y === y : distance(p, { x, y }) === 1))
+      if (!this.walkTo((p) => (open ? p.x === x && p.y === y : distance(p, { x, y }) === 1), { x, y })) {
+        this.events.push({ type: 'blocked', x, y })
+      }
     }
   }
 
-  private visit(target: Visit, at: Point[], reach: 0 | 1): void {
+  private visit(target: Visit, at: Point[], reach: 0 | 1): boolean {
+    const ok = this.walkTo(
+      (p) => at.some((t) => distance(p, t) === reach) && (!reach || !at.some((t) => distance(p, t) === 0)),
+      at[0],
+    )
+    if (!ok) {
+      if (at[0]) this.events.push({ type: 'blocked', x: at[0].x, y: at[0].y })
+      return false
+    }
     this.intent = { kind: 'visit', target, at, reach }
-    this.walkTo((p) => at.some((t) => distance(p, t) === reach) && (!reach || !at.some((t) => distance(p, t) === 0)))
+    return true
   }
 
   /** A tap at a position in logical pixels (grid origin top-left). */
@@ -562,23 +594,45 @@ export class World {
     if (!this.isOpen(x, y)) return // fog and open ocean are handled by the plot popover
     const target = this.visitAt(x, y)
     if (target !== 'geode' && (this.visitAnimal(x, y) || this.visitChore(x, y))) return
-    if (harvest) {
+    if (node && !isMature(node) && (node.kind === 'palm' || node.kind === 'bamboo')) {
+      this.events.push({ type: 'sapling', x, y, kind: node.kind })
+      return
+    }
+    if (this.useRodFishing && node && node.hp > 0 && FISH_NODES.includes(node.kind)) {
+      this.visit(`fish:${x},${y}`, [{ x, y }], 1)
+    } else if (harvest) {
+      if (!this.walkTo((p) => distance(p, node) === 1, node)) {
+        this.events.push({ type: 'blocked', x: node.x, y: node.y })
+        return
+      }
       this.intent = { kind: 'harvest', node, total: 0 }
-      this.walkTo((p) => distance(p, node) === 1)
     } else if (target === 'cabin') {
       this.visit(target, [doorstep(this.cabin!)], 0)
     } else if (node && node.hp <= 0 && FISH_NODES.includes(node.kind) && this.fry > 0) {
       this.visit(`restock:${x},${y}`, [{ x, y }], 1)
     } else if (this.canCast(x, y)) {
-      const shore = freshNode('shore', x, y)
-      this.intent = { kind: 'harvest', node: shore, total: 0 }
-      this.walkTo((p) => distance(p, shore) === 1)
+      if (this.useRodFishing) {
+        this.visit(`fish:${x},${y}`, [{ x, y }], 1)
+      } else {
+        const shore = freshNode('shore', x, y)
+        if (!this.walkTo((p) => distance(p, shore) === 1, shore)) {
+          this.events.push({ type: 'blocked', x, y })
+          return
+        }
+        this.intent = { kind: 'harvest', node: shore, total: 0 }
+      }
+    } else if (target?.startsWith('building:')) {
+      const [bx, by] = target.slice(9).split(',').map(Number)
+      const b = this.buildings.find((p) => p.x === bx && p.y === by)
+      this.visit(target, b ? buildingFootprint(b.id, b.x, b.y, b.rot) : [{ x, y }], 1)
     } else if (target) {
       const poi = target.startsWith('poi:') ? poiAt(x, y) : undefined
       this.visit(target, poi ? poiTiles(poi) : [{ x, y }], 1)
     } else {
       const open = this.canWalk(x, y)
-      this.walkTo((p) => (open ? p.x === x && p.y === y : distance(p, { x, y }) === 1))
+      if (!this.walkTo((p) => (open ? p.x === x && p.y === y : distance(p, { x, y }) === 1), { x, y })) {
+        this.events.push({ type: 'blocked', x, y })
+      }
     }
   }
 
@@ -601,8 +655,21 @@ export class World {
     return TOOL_STATS[tool ? this.tools[tool] - 1 : 0]
   }
 
+  private swingInterval(): number {
+    const now = Date.now()
+    const buff = (this.buffs.swing ?? 0) > now ? BUFF_SWING_MULT : 1
+    const food = 1 + (this.save ? foodBuffBonus(this.save, 'swingSpeed', now) : 0)
+    return SWING_INTERVAL / (buff * food)
+  }
+
+  private isCritWide(): boolean {
+    const now = Date.now()
+    return this.ringWide || (this.buffs.crit ?? 0) > now || (this.save ? foodBuffBonus(this.save, 'critWindow', now) > 0 : false)
+  }
+
   private timeLeft(node: NodeState): number {
     const { damage } = this.statsFor(node)
+    const interval = this.swingInterval()
     const ringLeft = this.ring ? RING.duration - this.ring.age : 0
     let seconds = Math.max(this.avatar.cooldown, ringLeft)
     let swings = this.swings
@@ -610,7 +677,7 @@ export class World {
       swings += 1
       const ring = swings >= CRIT_EVERY
       if (ring) swings = 0
-      seconds += ring ? Math.max(SWING_INTERVAL, RING.duration) : SWING_INTERVAL
+      seconds += ring ? Math.max(interval, RING.duration) : interval
     }
     return seconds
   }
@@ -652,21 +719,24 @@ export class World {
     return this.events.splice(0)
   }
 
-  private walkTo(isGoal: (p: Point) => boolean): void {
+  private walkTo(isGoal: (p: Point) => boolean, hint?: Point): boolean {
     const avatar = this.avatar
     // Mid-step, finish the current step first so the avatar never cuts a corner
     const next = avatar.path[0]
     const from = next ?? { x: Math.round(avatar.x), y: Math.round(avatar.y) }
     const path =
       this.scene === 'cabin'
-        ? this.route(from, isGoal, this.canWalkRoom, isRoomFloor)
-        : this.route(from, isGoal)
-    if (path) avatar.path = next ? [next, ...path] : path
+        ? this.route(from, isGoal, this.canWalkRoom, isRoomFloor, hint)
+        : this.route(from, isGoal, this.canWalk, this.isLand, hint)
+    if (!path) return false
+    avatar.path = next ? [next, ...path] : path
+    return true
   }
 
   private move(dt: number): void {
     const avatar = this.avatar
-    let budget = WALK_SPEED * dt
+    const speedMult = 1 + (this.save ? foodBuffBonus(this.save, 'moveSpeed', Date.now()) : 0)
+    let budget = WALK_SPEED * speedMult * dt
     avatar.walkTime = avatar.path.length ? avatar.walkTime + dt : 0
     while (budget > 0 && avatar.path.length) {
       const next = avatar.path[0]
@@ -710,17 +780,21 @@ export class World {
     const { node, age } = this.ring!
     if (age < RING.grace) return // swallow accidental double taps
     this.ring = null
-    if (ringAligned(age, this.ringWide)) this.swing(node, true)
+    if (ringAligned(age, this.isCritWide())) this.swing(node, true)
     else this.events.push({ type: 'miss', node })
   }
 
   private swing(node: NodeState, crit: boolean): void {
     this.avatar.swingAge = 0
-    this.avatar.cooldown = SWING_INTERVAL
+    this.avatar.cooldown = this.swingInterval()
     const stats = this.statsFor(node)
     const dealt = Math.min(node.hp, stats.damage)
     const resource = NODE_DROP[node.kind]
-    const bonus = (crit ? CRIT_YIELD : 1) * (node.rich ? PIER_YIELD : 1)
+    const now = Date.now()
+    const dropBuff = (this.buffs.drops ?? 0) > now ? BUFF_DROPS_MULT : 1
+    const foodYield = 1 + (this.save ? foodBuffBonus(this.save, 'manualYield', now) : 0)
+    const critExtra = crit && this.save ? 1 + foodBuffBonus(this.save, 'critYield', now) : 1
+    const bonus = (crit ? CRIT_YIELD * critExtra : 1) * (node.rich ? PIER_YIELD : 1) * dropBuff * foodYield
     const share = node.kind === 'shore' ? SHORE_YIELD : stats.yield
     const owed = (this.carry[resource] ?? 0) + dealt * share * bonus
     const amount = Math.floor(owed)

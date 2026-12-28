@@ -1,6 +1,13 @@
 /** Persistence seam: localStorage for the offline sandbox, Supabase RPCs for two players. */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { CRAFT_SLOTS, HELPER_IDS, RECIPE_IDS, type Cost, type RecipeId } from '../config/economy.ts'
+import { CRAFT_SLOTS, HELPER_IDS, RECIPE_IDS, type Cost } from '../config/economy.ts'
+import {
+  PRODUCTION_RECIPE_IDS,
+  PRODUCTION_SLOTS,
+  type BuffId,
+  type ProductionBuildingId,
+  type ProductionRecipeId,
+} from '../config/production.ts'
 import { STARTER_PLOTS } from '../config/mapLayout.ts'
 import {
   applyAction,
@@ -14,6 +21,26 @@ import {
   type SaveData,
 } from './rules.ts'
 import type { Animal, FieldCrop } from './farm.ts'
+import type { ProductionStorage, PlaceableBuildingId } from './production.ts'
+import type { StationJobSlot } from './stations.ts'
+import {
+  defaultHelperPerks,
+  type ActiveFoodBuff,
+  type HelperPerks,
+  type PantrySlot,
+  type SharedPlate,
+  type TableDish,
+} from './cooking.ts'
+import {
+  appendChatMessage,
+  cleanChat,
+  ensureLocalChatLoaded,
+  hydrateChat,
+  type ChatMessage,
+} from './chat.ts'
+import { currentPhase } from '../engine/lighting.ts'
+
+const currentNightFlag = () => currentPhase() === 'night'
 
 export interface StorageAdapter {
   load(): Promise<SaveData>
@@ -93,22 +120,60 @@ interface ServerState {
     farmland?: Record<string, number>
     crops?: Record<string, { kind: FieldCrop['kind']; grown: number; since: number }>
     animals?: Record<string, Animal>
+    /** both missing until 005_production_buildings.sql has run */
+    production_storage?: ProductionStorage
+    buffs?: Partial<Record<BuffId, number>>
+    /** missing until 006_fishing_rods.sql has run */
+    pool_stock?: Record<string, number>
+    /** missing until 008_helpers_and_cooking.sql has run */
+    extra_helpers?: { capybara: number; fisher_cat: number; tinker_raccoon?: number }
+    helper_perks?: HelperPerks
+    cooking_mastery?: Record<string, number>
+    pantry?: Record<string, PantrySlot>
+    shared_plate?: SharedPlate | null
+    food_buffs?: ActiveFoodBuff[]
+    table_dishes?: Record<string, TableDish>
+    last_shared_meal_day?: number
     signboard_note: string
     signboard_author: string | null
     coop_event: { id: string; x: number; y: number; claimed: boolean } | null
     next_event_at: number | null
   }
   helpers: { helper_type: string; tier: number; banked: number; last_collected_at: number }[]
-  queue: { recipe_key: RecipeId; slot: number; completes_at: number }[]
-  decor: { item_key: Placed['id']; category: 'station' | 'decor'; grid_x: number; grid_y: number; rot?: Rotation }[]
+  queue: { station_type?: string; station_id?: string | null; recipe_key: string; slot: number; completes_at: number }[]
+  decor: {
+    item_key: string
+    category: 'station' | 'decor' | 'production'
+    grid_x: number
+    grid_y: number
+    rot?: Rotation
+    uid?: string | null
+    level?: number
+  }[]
   cabin_decor?: { item_key: Furnished['id']; grid_x: number; grid_y: number; rot?: Rotation }[]
+  chat?: {
+    id: string
+    sender_id: string | null
+    sender_name: string
+    message: string
+    is_system: boolean
+    created_at: number
+  }[]
   profiles: { id: string; display_name: string; avatar_config: SaveData['avatar']; stats: Cost }[]
 }
 
 function toSave(state: ServerState): SaveData {
   const { island } = state
   // old coordinates would scatter stations and plots across the new map
-  if (island.map_version !== 6 || island.cabin_built === undefined || !island.animals) throw new Error('OLD_SERVER')
+  if (
+    island.map_version !== 13 ||
+    island.cabin_built === undefined ||
+    !island.animals ||
+    !island.production_storage ||
+    !island.extra_helpers
+  ) {
+    throw new Error('OLD_SERVER')
+  }
   // countdowns run on the device clock, so shift server times onto it
   const local = (ms: number) => ms - state.now + Date.now()
   const save = defaultSave()
@@ -126,7 +191,36 @@ function toSave(state: ServerState): SaveData {
       return row ? local(row.completes_at) : null
     })
   }
-  save.tools = island.tools
+  for (const recipe of PRODUCTION_RECIPE_IDS) {
+    save.productionJobs[recipe] = Array.from({ length: PRODUCTION_SLOTS }, (_, slot) => {
+      const row = state.queue.find((q) => q.recipe_key === recipe && q.slot === slot)
+      return row ? local(row.completes_at) : null
+    })
+  }
+  save.productionStorage = {
+    barnTrough: island.production_storage.barnTrough ?? {},
+    coopFeeder: island.production_storage.coopFeeder ?? {},
+    quarryCount: island.production_storage.quarryCount ?? 0,
+  }
+  const at = (ms: number) => ms && local(ms)
+  for (const id of Object.keys(save.buffs) as BuffId[]) {
+    const raw = island.buffs?.[id] ?? 0
+    save.buffs[id] = raw ? at(raw) : 0
+  }
+  save.tools = { ...island.tools, fishing_rod: island.tools.fishing_rod ?? 0 }
+  save.poolStock = island.pool_stock ?? {}
+  save.extraHelpers = {
+    capybara: island.extra_helpers.capybara ?? 0,
+    fisher_cat: island.extra_helpers.fisher_cat ?? 0,
+    tinker_raccoon: island.extra_helpers.tinker_raccoon ?? 0,
+  }
+  save.helperPerks = { ...defaultHelperPerks(), ...(island.helper_perks ?? {}) }
+  save.cookingMastery = island.cooking_mastery ?? {}
+  save.pantry = island.pantry ?? {}
+  save.sharedPlate = island.shared_plate ? { ...island.shared_plate, at: at(island.shared_plate.at) } : null
+  save.foodBuffs = (island.food_buffs ?? []).map((b) => ({ ...b, endsAt: at(b.endsAt) }))
+  save.tableDishes = island.table_dishes ?? {}
+  save.lastSharedMealDay = island.last_shared_meal_day ?? 0
   save.lighthouse = island.landmarks.lighthouse
   save.cabin = island.cabin_built ? { x: island.cabin_x!, y: island.cabin_y! } : null
   save.cabinDecor = (state.cabin_decor ?? []).map((d) => ({
@@ -150,16 +244,15 @@ function toSave(state: ServerState): SaveData {
     since: local(crop.since),
   }))
   // 0 means never, so it is not shifted onto this clock
-  const at = (ms: number) => ms && local(ms)
   save.animals = Object.fromEntries(
     Object.entries(island.animals).map(([id, a]) => [
       id,
       { ...a, born: at(a.born), love: at(a.love), breed: at(a.breed), happy: at(a.happy), since: at(a.since) },
     ]),
   )
-  save.planted = Object.entries(island.planted ?? {}).map(([key, { kind, at }]) => {
+  save.planted = Object.entries(island.planted ?? {}).map(([key, { kind, at: plantedAt }]) => {
     const [x, y] = key.split(',').map(Number)
-    return { x, y, kind, at: local(at) }
+    return { x, y, kind, at: local(plantedAt) }
   })
   save.sign = island.signboard_note
   save.lootedPois = island.looted_pois
@@ -168,9 +261,28 @@ function toSave(state: ServerState): SaveData {
   const placed = (category: string) =>
     state.decor
       .filter((d) => d.category === category)
-      .map((d) => ({ id: d.item_key, x: d.grid_x, y: d.grid_y, ...(d.rot && { rot: d.rot }) }))
+      .map((d) => ({ id: d.item_key as Placed['id'], x: d.grid_x, y: d.grid_y, ...(d.rot && { rot: d.rot }) }))
   save.placedStructures = placed('station')
   save.placedDecor = placed('decor')
+  save.productionBuildings = state.decor
+    .filter((d) => d.category === 'production')
+    .map((d) => ({
+      id: d.item_key as PlaceableBuildingId,
+      x: d.grid_x,
+      y: d.grid_y,
+      uid: d.uid ?? `b:${d.item_key}:${d.grid_x},${d.grid_y}`,
+      ...(d.rot && { rot: d.rot }),
+    }))
+  save.stationLevels = {}
+  for (const d of state.decor) {
+    if (d.uid && d.level) save.stationLevels[d.uid] = d.level
+  }
+  save.stationJobs = {}
+  for (const q of state.queue) {
+    if (!q.station_id) continue
+    const list = (save.stationJobs[q.station_id] ??= []) as (StationJobSlot | null)[]
+    list[q.slot] = { recipe: q.recipe_key, endsAt: local(q.completes_at) }
+  }
   const event = island.coop_event
   save.shared = {
     islandId: island.id,
@@ -186,6 +298,22 @@ function toSave(state: ServerState): SaveData {
     event,
     nextEventAt: island.next_event_at === null ? null : local(island.next_event_at),
     signAuthor: island.signboard_author,
+  }
+  if (Array.isArray(state.chat)) {
+    const tintById = Object.fromEntries(
+      state.profiles.map((p) => [p.id, p.avatar_config.tint]),
+    )
+    hydrateChat(
+      state.chat.map((c) => ({
+        id: c.id,
+        senderId: c.sender_id,
+        senderName: c.sender_name,
+        senderTint: c.sender_id ? tintById[c.sender_id] : undefined,
+        message: c.message,
+        isSystem: c.is_system,
+        at: local(c.created_at),
+      })),
+    )
   }
   return save
 }
@@ -254,6 +382,94 @@ export function createSupabaseAdapter(client: SupabaseClient) {
         return ['collect_animal', { p_id: action.id }]
       case 'herd':
         return ['herd_animals', { p_moves: action.moves }]
+      case 'placeBuilding':
+        return [
+          'place_production_building',
+          { p_item: action.item, p_x: action.x, p_y: action.y, p_rot: action.rot ?? 0 },
+        ]
+      case 'moveBuilding':
+        return [
+          'move_or_remove_production_building',
+          {
+            p_from_x: action.from.x,
+            p_from_y: action.from.y,
+            p_to_x: action.x,
+            p_to_y: action.y,
+            p_rot: action.rot,
+          },
+        ]
+      case 'pickUpBuilding':
+        return ['move_or_remove_production_building', { p_from_x: action.x, p_from_y: action.y }]
+      case 'startProduction':
+        return ['queue_production_craft', { p_recipe: action.recipe }]
+      case 'claimProduction':
+        return ['claim_production_craft', { p_recipe: action.recipe, p_slot: action.slot }]
+      case 'meal':
+        return ['eat_or_sell_meal', { p_meal: action.id, p_op: action.op }]
+      case 'depositFeed':
+        return [
+          'deposit_trough_feed',
+          { p_building: action.shelter, p_item: action.item, p_amount: action.amount },
+        ]
+      case 'feedNearby':
+        return ['feed_nearby_animals', { p_building: action.shelter, p_x: action.x, p_y: action.y }]
+      case 'collectShelter':
+        return ['collect_shelter_drops', { p_building: action.shelter, p_x: action.x, p_y: action.y }]
+      case 'renameAnimal':
+        return ['rename_animal', { p_id: action.id, p_name: action.name }]
+      case 'upgradeRod':
+        return ['upgrade_tool', { p_tool: 'fishing_rod', p_from_level: action.fromTier }]
+      case 'craftBait':
+        return ['craft_fishing_bait', { p_recipe: action.id }]
+      case 'sellFish':
+        return ['sell_fish', { p_fish: action.fish, p_amount: action.amount }]
+      case 'fishingCatch':
+        return [
+          'claim_fishing_catch',
+          {
+            p_x: action.x,
+            p_y: action.y,
+            p_biome: action.biome,
+            p_perfect: action.perfect,
+            p_use_bait: action.useBait,
+            p_night: currentNightFlag(),
+            p_near_partner: action.nearPartner,
+          },
+        ]
+      case 'uproot':
+        return ['uproot_planted_node', { p_x: action.x, p_y: action.y }]
+      case 'upgradeStationInstance':
+        return ['upgrade_station_instance', { p_uid: action.uid, p_from_level: action.fromLevel }]
+      case 'startStationJob':
+        return ['queue_station_job', { p_uid: action.uid, p_recipe: action.recipe }]
+      case 'claimStationJob':
+        return ['claim_station_job', { p_uid: action.uid, p_slot: action.slot }]
+      case 'setAutoRecipe':
+        return ['set_station_auto_recipe', { p_station_id: action.uid, p_recipe_key: action.recipe }]
+      case 'runTinkerCycle':
+        return ['run_tinker_raccoon_cycle']
+      case 'sellGood':
+        return ['sell_good', { p_item: action.item, p_amount: action.amount }]
+      case 'applyItemToTile':
+        return ['farm_tile', { p_op: 'fertilize', p_x: action.x, p_y: action.y, p_kind: null }]
+      case 'hireOrUpgradeExtra':
+        return ['hire_or_upgrade_extra_helper', { p_id: action.id, p_from_level: action.fromLevel }]
+      case 'setHelperPerk':
+        return ['set_helper_perk', { p_key: action.key, p_on: action.on }]
+      case 'cookDish':
+        return ['cook_dish', { p_dish_id: action.dishId, p_station_level: action.stationLevel }]
+      case 'eatDish':
+        return ['eat_dish', { p_dish_id: action.dishId, p_star: action.star }]
+      case 'sellDish':
+        return ['sell_dish', { p_dish_id: action.dishId, p_star: action.star }]
+      case 'shareDish':
+        return ['share_dish', { p_dish_id: action.dishId, p_star: action.star, p_note: action.note }]
+      case 'eatSharedPlate':
+        return ['eat_shared_plate']
+      case 'serveTableDish':
+        return ['serve_table_dish', { p_table_key: action.tableKey, p_dish_id: action.dishId, p_star: action.star }]
+      case 'eatTableDish':
+        return ['eat_table_dish', { p_table_key: action.tableKey }]
       case 'cabin':
         return ['build_or_move_cabin', { p_x: action.x, p_y: action.y }]
       case 'placeIndoor':
@@ -326,6 +542,8 @@ export function createSupabaseAdapter(client: SupabaseClient) {
         'island_crafting_queue',
         'island_decor',
         'island_cabin_decor',
+        'island_dishes',
+        'island_chat_messages',
       ]) {
         // RLS limits these to our own island
         channel.on('postgres_changes', { event: '*', schema: 'public', table }, refetch)
@@ -335,9 +553,85 @@ export function createSupabaseAdapter(client: SupabaseClient) {
     },
     /** Tells the server this player is (or stopped) looking at the island. */
     heartbeat: (active: boolean) => publish('heartbeat', { p_active: active }),
+    async sendChat(message: string, isSystem = false): Promise<ChatMessage | null> {
+      const cleaned = cleanChat(message)
+      if (!cleaned) return null
+      const { data, error } = await client.rpc('send_chat_message', {
+        p_message: cleaned,
+        p_is_system: isSystem,
+      })
+      if (error || !data) return null
+      const row = data as {
+        id: string
+        sender_id: string | null
+        sender_name: string
+        message: string
+        is_system: boolean
+        created_at: number
+      }
+      const me = last?.shared?.me ?? row.sender_id
+      const tint = me ? last?.shared?.players.find((p) => p.id === me)?.look.tint : undefined
+      const msg: ChatMessage = {
+        id: row.id,
+        senderId: row.sender_id,
+        senderName: row.sender_name,
+        senderTint: tint,
+        message: row.message,
+        isSystem: row.is_system,
+        at: Date.now(),
+      }
+      appendChatMessage(msg)
+      return msg
+    },
   }
   return adapter satisfies StorageAdapter
 }
 
 export const online = supabase ? createSupabaseAdapter(supabase) : null
 export const adapter: StorageAdapter = online ?? createLocalStorageAdapter()
+
+/** Sends a player chat line (online via RPC, offline via localStorage). */
+export async function sendPlayerChat(
+  message: string,
+  senderName: string,
+  senderTint: SaveData['avatar']['tint'],
+  senderId: string | null,
+): Promise<ChatMessage | null> {
+  const cleaned = cleanChat(message)
+  if (!cleaned) return null
+  if (online) return online.sendChat(cleaned, false)
+  ensureLocalChatLoaded()
+  const msg: ChatMessage = {
+    id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    senderId,
+    senderName,
+    senderTint,
+    message: cleaned,
+    isSystem: false,
+    at: Date.now(),
+  }
+  appendChatMessage(msg, { persistLocal: true })
+  return msg
+}
+
+/** Posts a subtle system activity line into the shared chat feed. */
+export function postActivity(message: string): void {
+  const cleaned = cleanChat(message)
+  if (!cleaned) return
+  if (online) {
+    void online.sendChat(cleaned, true)
+    return
+  }
+  ensureLocalChatLoaded()
+  appendChatMessage(
+    {
+      id: `sys-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      senderId: null,
+      senderName: 'Island',
+      message: cleaned,
+      isSystem: true,
+      at: Date.now(),
+    },
+    { persistLocal: true },
+  )
+}

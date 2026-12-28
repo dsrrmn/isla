@@ -1,6 +1,7 @@
 /** Over the island: the Together Aura badge, Heart Gems and the emote wheel. */
 import { useEffect, useSyncExternalStore } from 'react'
 import { getAtlas } from '../../assets/atlas.ts'
+import { BUFF_IDS, BUFF_META } from '../../game/config/production.ts'
 import type { TapTarget } from '../../game/engine/canvasRenderer.ts'
 import { getScene, subscribeScene } from '../../game/state/scene.ts'
 import {
@@ -11,6 +12,7 @@ import {
   subscribePartner,
 } from '../../game/state/together.ts'
 import { useIslaStore } from '../../game/state/useIslaStore.ts'
+import { useNow } from './ui.tsx'
 
 const WHEEL = 4 * 48 + 3 * 4
 
@@ -21,7 +23,10 @@ export function CoopOverlay({
   self: Extract<TapTarget, { type: 'self' }> | null
   onClose: () => void
 }) {
-  const { shared, inventory } = useIslaStore()
+  const { shared, inventory, buffs } = useIslaStore()
+  const anyBuff = BUFF_IDS.some((id) => (buffs?.[id] ?? 0) > Date.now())
+  const now = useNow(5000, anyBuff)
+  const activeBuffs = BUFF_IDS.filter((id) => (buffs?.[id] ?? 0) > now)
   const together = useSyncExternalStore(subscribePartner, getPartnerId) !== null
   const { uiIcons } = getAtlas()
   const scene = useSyncExternalStore(subscribeScene, getScene)
@@ -38,15 +43,15 @@ export function CoopOverlay({
 
   return (
     <>
-      {shared && (
+      {(shared || activeBuffs.length > 0) && (
         <div className="pointer-events-none absolute top-1.5 left-1.5 flex flex-col items-start gap-1 text-xs text-ink mland:top-14">
-          {together && (
+          {shared && together && (
             <span className="frame frame-active flex items-center gap-1 px-1 font-bold" data-together>
               <img className="pixelated" src={uiIcons.emote_heart.url} width={16} height={16} alt="" />
               2x Together
             </span>
           )}
-          {together && where && (
+          {shared && together && where && (
             <span className="frame frame-panel flex items-center gap-1 px-1" data-partner-scene={partnerScene}>
               <img
                 className="pixelated"
@@ -58,10 +63,28 @@ export function CoopOverlay({
               {where}
             </span>
           )}
-          <span className="frame frame-panel flex items-center gap-1 px-1" data-gems={inventory.heartGems}>
-            <img className="pixelated" src={uiIcons.icon_heart_gem.url} width={16} height={16} alt="Heart Gems" />
-            {inventory.heartGems}
-          </span>
+          {shared && (
+            <span className="frame frame-panel flex items-center gap-1 px-1" data-gems={inventory.heartGems}>
+              <img className="pixelated" src={uiIcons.icon_heart_gem.url} width={16} height={16} alt="Heart Gems" />
+              {inventory.heartGems}
+            </span>
+          )}
+          {activeBuffs.map((id) => {
+            const meta = BUFF_META[id]
+            const mins = Math.max(1, Math.ceil(((buffs?.[id] ?? 0) - now) / 60_000))
+            return (
+              <span key={id} className="frame frame-active flex items-center gap-1 px-1" title={meta.label}>
+                <img
+                  className="pixelated"
+                  src={uiIcons[meta.icon as keyof typeof uiIcons].url}
+                  width={16}
+                  height={16}
+                  alt={meta.label}
+                />
+                {meta.short} {mins}m
+              </span>
+            )
+          })}
         </div>
       )}
       {self && (

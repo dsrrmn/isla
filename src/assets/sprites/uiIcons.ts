@@ -56,9 +56,52 @@ const fish_fry = art(16, ({ rect }) => {
   }
 })
 
+// Step H custom 16x16 Build category tab icons (zero emojis)
+const icon_tab_production = art(16, ({ rect }) => {
+  rect(4, 3, 8, 3, 'R')
+  rect(5, 3, 6, 1, 'M')
+  rect(7, 6, 2, 4, 'B')
+  rect(2, 10, 12, 3, 'D')
+  rect(3, 12, 10, 2, 'B')
+  rect(11, 2, 2, 2, 'Y')
+})
+
+const icon_tab_ranch = art(16, ({ rect }) => {
+  for (let i = 0; i < 4; i++) rect(6 - i, 2 + i, 4 + i * 2, 1, 'C')
+  rect(3, 6, 10, 8, 'C')
+  rect(3, 6, 1, 8, 'W')
+  rect(12, 6, 1, 8, 'W')
+  rect(6, 9, 4, 5, 'B')
+  rect(7, 10, 2, 4, 'E')
+  rect(6, 8, 4, 1, 'W')
+})
+
+const icon_tab_landmarks = art(16, ({ rect }) => {
+  rect(6, 1, 4, 2, 'Y')
+  rect(5, 3, 6, 2, 'C')
+  rect(5, 5, 6, 9, 'W')
+  rect(5, 7, 6, 2, 'C')
+  rect(5, 11, 6, 2, 'C')
+  rect(3, 13, 10, 2, 'R')
+  rect(7, 2, 2, 1, 'W')
+})
+
+const icon_tab_decor = art(16, ({ rect }) => {
+  rect(7, 8, 2, 6, 'G')
+  rect(4, 9, 3, 2, 'L')
+  rect(9, 10, 3, 2, 'G')
+  rect(6, 3, 4, 4, 'P')
+  rect(4, 4, 8, 2, 'C')
+  rect(7, 4, 2, 2, 'Y')
+})
+
 export const uiIcons = {
   icon_rotate,
   fish_fry,
+  icon_tab_production,
+  icon_tab_ranch,
+  icon_tab_landmarks,
+  icon_tab_decor,
   icon_sapling: sapling_0,
   icon_bamboo_shoot: bamboo_shoot,
   icon_wood: [
@@ -423,6 +466,16 @@ export const uiIcons = {
     'WUUUUUUUUUUW',
     'WWTTTTUUWUUW',
     'WWWTTTTWWWUW',
+    'WWWWWWWWWWWW',
+  ]),
+  icon_chat: bubble([
+    'WWWWWWWWWWWW',
+    'WWWWWWWWWWWW',
+    'WWWWWWWWWWWW',
+    'WWKKWKKWKKWW',
+    'WWKKWKKWKKWW',
+    'WWWWWWWWWWWW',
+    'WWWWWWWWWWWW',
     'WWWWWWWWWWWW',
   ]),
 } satisfies Record<string, Matrix>

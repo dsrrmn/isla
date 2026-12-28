@@ -213,6 +213,93 @@ Not on the island at the start. **Build > Landmarks > Island Cabin** costs 40 Pl
 - A happy adult makes one drop every 5 min and holds up to 3. Tap the animal to collect.
 - Nothing hurts or removes an animal.
 
+## 4h. Production Buildings, Workstations & Bakery
+- **Build > Landmarks & Build > Stations** offer multi-tile Step F buildings (all movable and refundable):
+  - **Deep Quarry (32x32, Landmarks):** `20 Planks + 15 Wood`. Queue `4 Planks + 8 Wood` (`30s`) to excavate `12 Stone` plus alternating bonus `2 Clay` or `2 Iron Ore`.
+  - **Animal Barn (32x32, Landmarks):** `25 Planks + 15 Cut Stone + 20 Wood`. Shared **Feed Trough** (`Wheat`, `Carrots`, `Potatoes`) to auto-feed nearby Cows & Pigs (`6`-tile range), **Milk & Truffle Bin**, and animal renaming.
+  - **Chicken Coop (32x32, Landmarks):** `18 Planks + 10 Wood + 8 Cut Stone`. Shared **Seed Feeder** (`Wheat`/`Pumpkin`/`Melon Seeds`) to auto-feed nearby Chickens (`6`-tile range), **Egg Nest Box**, and animal renaming.
+  - **Composter (16x16, Stations):** `10 Wood + 4 Planks`. Brews spare seeds or crops into **Rich Compost**.
+  - **Fish Hatchery (32x16, Stations):** `12 Planks + 8 Cut Stone`. Breeds **Fish Fry** from `Wheat` or `Wheat Seeds` to restock depleted reefs.
+  - **Seed Mill & Silo (32x32, Stations):** `16 Planks + 12 Cut Stone`. Mills `Wheat`, `Pumpkin`, and `Melon Slices` into extra seeds and tracks stored animal feed across Barn, Coop, and inventory.
+  - **Brick Oven / Bakery (32x16, Stations):** `14 Cut Stone + 10 Planks + 8 Wood`. Bakes farm produce (`Wheat`, `Milk`, `Eggs`, `Potatoes`, `Truffles`, `Berries`, `Coconuts` — strictly zero mangoes) into **Island Meals**. Eat for 15-minute buffs (`+35%` crop growth, `+30%` swing speed, `+30%` wider crit ring, `+50%` extra drops) or sell for **Shell Coins**.
+- **Bonus forage drops:** Breaking `Palm` yields `1 Coconut`, `Berry Bush` yields `1 Wild Berry`, `Clay Bank` yields `1 Clay`, and `Iron Cave` yields `1 Iron Ore`.
+- **Held-item Presence:** In Together Mode, both players see what crop or tool the partner is holding beside their avatar.
+
+## 4i. Fishing Rods, Casting, Bait & Catches
+- **Workbench Fishing Rods (`islands.tools.fishing_rod`, Tiers 0-4):**
+  - Tier 1 **Driftwood Rod:** `12 Wood + 6 Stone` — casts into tide pools, coral reefs, and shallow shores.
+  - Tier 2 **Bamboo Rod:** `15 Planks + 12 Wood` (bamboo resource stands in as wood) — `-20%` bite wait, `+15%` catch window, unlocks Coral Lagoon catches.
+  - Tier 3 **Iron-Spool Rod:** `25 Planks + 20 Cut Stone` — enables Deep Ocean casting and Repaired Pier bonus odds.
+  - Tier 4 **Starlight Rod:** `40 Planks + 30 Cut Stone + 10 Iron Ore + 6 Clay` — `-40%` bite wait, `+35%` catch window, highest rare fish & Sunken Treasure odds.
+- **Fishing Bait:** Crafted in batches of `5` at the Workbench using `3 Wheat Seeds`, `2 Wild Berries`, or `1 Rich Compost`. Toggle Bait in the bottom-left HUD for `-35%` bite wait and higher rare fish odds.
+- **Active Cast, Bite & Pixel Reel Bar:** Tap any stocked fish spot, Repaired Pier edge, or coastal/deep water to walk adjacent and cast (Tier 0 shows a toast pointing to the Workbench). Tap during the `1.8s` bite alert (`bobber_bite` + `emote_alert` + `sfxBite`) to open the **Pixel Reel Bar** above the avatar. Land in green to catch, or gold for a **Perfect Catch** (`2x` yield + chance for **Sunken Treasure** with Shell Coins, Heart Gems, or rare seeds).
+- **Co-op Fishing:** Both players see each other's fishing lines and bobbers live. Fishing within 3 tiles of your partner triggers **Proximity Spark** (`+25%` wider gold zone and `+15%` Sunken Treasure odds).
+- **Fish Species (sellable for Shell Coins at Workbench):** `Tide Fish` (`12`), `Coral Snapper` (`24`, Tier 2+), `Lagoon Carp` (`32`, Tier 2+ pool/pier), `Deep Tuna` (`55`, Tier 3+ deep/pier), `Lantern Fish` (`70`, **night-only**), and `Golden Koi` (`120`, rare). Finite pool/pier catches decrement stock down to depleted (`+1 Fish Fry`, restockable via Fish Hatchery); open shallow/deep water never runs out.
+
+## 4j. Strict A* Pathfinding, Instant Uproot & Multi-Station Upgrades
+- **Strict 4-directional A*:** Island and Cabin movement never clips through fences, water, boulders, mature trees, structures, or solid furniture. Grass, sand, paths, bridges, farmland, immature saplings/shoots, rugs, and `fence_gate` (players only) are walkable. Unreachable taps cancel movement, play `sfxBlocked`, and flash a coral pixel `X` indicator.
+- **Instant Sapling / Shoot Removal:** Tap any planted sapling or bamboo shoot to open the quick-action popover with **Uproot (+1)**, refunding `1` Sapling or Bamboo Shoot immediately with `sfxChop` and leaf particles.
+- **Standardized Build Tab:** 4 outdoor tabs with custom 16x16 pixel icons:
+  - **Production:** Sawmill, Kiln, Deep Quarry, Composter, Fish Hatchery, Seed Mill & Silo, Brick Oven.
+  - **Ranch & Farm:** Animal Barn, Chicken Coop, Stone Well, Wooden Fence, Fence Gate, plus Garden & Replanting.
+  - **Core & Landmarks:** Island Cabin, Coastal Lighthouse, Workbench, Signboard (move only), Harvest Chest (move only).
+  - **Decor:** Wood Path, Stone Path, Lantern Post, Flower Bed, Wood Bench, Campfire, Woven Rug, and blueprint decor.
+  - Cabin interior keeps **Furniture** and **Appliances**.
+- **Multiple Upgradeable Crafting Stations:** Players can build extra copies of any production station (`Sawmill`, `Kiln`, `Deep Quarry`, `Composter`, `Fish Hatchery`, `Seed Mill`, `Brick Oven`). Every placed instance has its own `uid`, independent `level` (`Lv.1..5`), independent queue, canvas level badge (`L2`–`L5`), and active progress bar:
+  - Lv. 1: `2` slots, `1.0x` speed | Lv. 2: `3` slots, `1.25x` | Lv. 3: `4` slots, `1.5x` | Lv. 4: `5` slots, `1.85x` | Lv. 5: `6` slots, `2.25x`.
+
+## 4k. Expanded Helpers, In-Depth Cooking & Two-Player Dish Sharing
+- **Expanded Core Helper Perks (`Helpers` tab, toggleable ON/OFF):**
+  - **Timber Spirit:** Gathers Wood/Bamboo; `Auto-replant Saplings/Shoots` toggle updates live status (`Replanting Trees` vs `Gathering Wood`).
+  - **Crab Miner:** Gathers Stone/Clay; `+15% Quarry/Kiln speed (4 tiles)` boosts any Quarry or Kiln within 4 tiles of the Harvest Chest (synced client + server).
+- **New Hireable & Upgradeable (`Lv.1-5`) Roaming Helpers:**
+  - **Ranch Capybara (Husbandry):** Roams between the Harvest Chest, Barn/Coop, and penned animals (`40 Wood + 10 Planks` to hire; `12..42/hr` rating).
+  - **Fisher Cat (Fishing):** Roams between the Harvest Chest and unlocked Tide Pools/Coral Reefs/Piers casting a tiny animated line (`35 Wood + 12 Planks` to hire; `20..68/hr` rating).
+- **In-Depth Cooking (Brick Oven outside or Kitchen Stove inside Cabin):**
+  - 14 dishes across 4 categories (`Skewers & Mains`, `Soups & Stews`, `Baked Goods`, `Drinks & Sweets`), strictly zero mangoes, zero ampalaya, and zero string beans.
+  - **Mastery & Star-Quality Dishes:** Each dish tracks cooked mastery count; higher station level, Together Mode, and mastery increase Star-Quality odds (`+35%` buff duration, `+50%` Shell Coin sell value).
+  - **Active Food Buff Bar:** Up to 2 active food buffs display as compact pixel icons with countdown timers under the top bar (effects apply to swing speed, crit window/yield, move speed, double drop, manual yield, helper speed, craft speed, crop growth speed, and Cozy bonus).
+- **Two-Player Dish Sharing (Pantry):**
+  - **Eat:** Consumes 1 dish and applies its buff.
+  - **Share with Partner:** Sends the dish to the Shared Plate with an optional short note (`60` chars max) and broadcasts a live pixel notification toast (`dish_shared`). Eating a shared dish grants `+50%` buff duration plus `1 Heart Gem` once per day.
+  - **Serve on Cabin Table:** Places the dish sprite visibly on a placed `wooden_table` inside the Cabin so either player can walk up and eat it directly in-world.
+
+## 4l. In-Game Pixel Chat & Gameplay Polish
+- **Two-Player Pixel Chat (`ChatPanel`):**
+  - Desktop shows a collapsible chat box anchored bottom-left with timestamps, avatar-color-tinted sender names, and `Enter`-to-send input (max `200` chars, strictly zero emojis).
+  - Mobile portrait and landscape show a compact pixel speech-bubble button (`>=44x44px`) with unread counter badge that opens a non-blocking slide-up drawer without breaking `100dvh`.
+  - Subtle system activity lines appear automatically for plot unlocks, station upgrades, cooked dishes, and shared dishes. Incoming partner messages play a soft chime (`sfxChat`).
+- **Interaction Clarity & Overview:**
+  - Hovering on desktop highlights interactable stations, production buildings, animals, saplings/shoots, and POIs with a crisp yellow pixel outline and floating label.
+  - The `Island` tab displays a compact overview card with ready-to-claim crafts count, Harvest Chest fill percentage bar, active helper count, and active food buffs with remaining minutes.
+- **Input & Performance Polish:**
+  - Pointer/wheel/key events inside Chat and dialogs never leak to the canvas or trigger `R`/rotate hotkeys while any `input`, `textarea`, `select`, or `contentEditable` field is focused.
+  - A* pathfinding uses a binary min-heap, packed integer tile keys, and a `4200`-node expansion cap so unreachable taps on the 64x64 grid never stall mobile frame rates.
+
+## 4m. Tinker Raccoon, 6 New Workstations & Gourmet Recipes
+- **Tinker Raccoon (Station Manager Helper, Lv.1-5):**
+  - Roams between the Harvest Chest and placed production stations using A* pathfinding.
+  - **Auto-Collect & Auto-Queue:** When `tinkerAuto` perk is ON, automatically claims completed craft slots and queues each station's pinned **Auto-Queue Recipe** (configured in every station modal) whenever materials are available.
+  - Applies passive crafting speed bonus (`+10% / +15% / +20% / +25% / +30%` by level) and scales servicing interval (`6s -> 2s`).
+- **6 New Upgradeable Workstations (`Build -> Production`, Lv.1-5, multiple instances):**
+  - **Dairy Press (16x16):** `Milk -> Butter` (`45s`), `Milk -> Aged Cheese` (`90s`).
+  - **Preserves Barrel (16x16):** `Berries -> Berry Jam` (`60s`), `Coconuts -> Coconut Syrup` (`60s`), `Carrots -> Pickled Carrots` (`60s`), `Tide Fish + Stone -> Salted Fish` (`75s`).
+  - **Brewing Bar (32x16):** `Iced Coconut Coffee`, `Berry Tea`, `Melon Fizz`, `Spiced Milk`.
+  - **Loom (32x16):** `Wheat -> Woven Cloth` (`45s`), `Wood/Bamboo -> Sturdy Rope` (`45s`).
+  - **Glassblower (32x16):** `Stone + Wood -> Glass Panes` (`60s`), `Clay + Glass Panes -> Starlight Glass` (`180s`).
+  - **Metal Foundry (32x16):** `Iron Ore + Wood -> Iron Ingots` (`75s`), `Iron Ingots -> Iron Nails` (`45s`), `Iron Ingots + Stone -> Forged Steel` (`180s`).
+- **4 New Gourmet Dishes (`Brick Oven / Kitchen Stove`, zero mangoes/ampalaya/string beans):**
+  - *Cheesy Baked Potatoes* (`+35%` double-drop, 25m), *Garlic Butter Bread* (`+25%` craft speed, 25m), *Truffle Cheese Tart* (`2x` manual yield, 25m), *Creamy Fish Chowder* (`+35%` swing & `+20%` crit ring, 25m).
+
+## 4n. Expanded Recipe Chains & Sell Goods
+- **Sawmill:** Wood Chips (`12 Wood -> 6`, `25s`), Bamboo Slats (`8 Wood -> 3`, `35s`), Wooden Stakes (`6 Wood -> 4`, `25s`), Shipping Crate (`4 Planks + 2 Sturdy Rope -> 1`, `60s`, sellable for `85` Shell Coins).
+- **Kiln:** Charcoal (`8 Wood -> 4`, `30s`), Fired Bricks (`6 Clay -> 3`, `45s`), Ceramic Pots (`4 Clay + 2 Stone -> 2`, `45s`), Smooth Cobble (`6 Stone + 2 Charcoal -> 2`, `40s`).
+- **Deep Quarry:** Clay & Stone Dredge (`3 Planks + 2 Sturdy Rope -> 10 Clay + 6 Stone`, `75s`), Deep Iron Vein (`Lv. 2+`, `4 Planks + 4 Charcoal -> 8 Iron Ore + 4 Stone`, `90s`), Basalt Core Bore (`Lv. 3+`, `4 Planks + 4 Charcoal -> 5 Obsidian + 3 Crystals`, `150s`).
+- **Composter:** Rich Mulch (`6 Wood Chips + 4 Berries -> 3`, `45s`, accelerates sapling/shoot growth), Super Fertilizer (`2 Rich Compost + 1 Charcoal -> 2`, `90s`, instantly matures a planted crop or sapling).
+- **Fish Hatchery:** Lagoon Fry (`3 Wheat + 2 Berry Jam -> 2`, `60s`), Golden Fry (`Lv. 3+`, `4 Wheat + 2 Truffles + 1 Coconut Syrup -> 1`, `150s`).
+- **Seed Mill:** Fine Flour (`4 Wheat -> 3`, `30s`), Mixed Animal Feed (`3 Wheat + 2 Carrots + 2 Potatoes -> 5`, `45s`, accepted by both Barn and Coop troughs), Wildflower Seeds (`4 Berries + 2 Wheat Seeds -> 3`, `35s`).
+- **Sell Goods (`Seed Mill` modal):** Convert surplus Shipping Crates, Ceramic Pots, Preserves, and Baked Goods directly into Shell Coins.
+
 ---
 
 ## 5. Two-Player Co-op Mechanics ("Together Mode")

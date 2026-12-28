@@ -12,12 +12,26 @@ import {
   RESOURCES,
   type Cost,
   type ItemId,
+  type Resource,
   type StationId,
 } from '../../game/config/economy.ts'
 import { ANIMALS, CAN_CHARGES } from '../../game/config/farming.ts'
+import { NODE_BONUS_DROP } from '../../game/config/production.ts'
+import { rodDef, type FishingBiome } from '../../game/config/fishing.ts'
+import { poolStockOf } from '../../game/state/fishing.ts'
+import type { FishingEvent } from '../../game/engine/fishing.ts'
 import { farmAction, isBaby } from '../../game/state/farm.ts'
+import {
+  buildingAt,
+  buildingMeta,
+  buildingSize,
+  canPlaceBuilding,
+  type PlaceableBuildingId,
+} from '../../game/state/production.ts'
+import { productionUid, stationLevelOf } from '../../game/state/stations.ts'
+import { TINKER_RACCOON } from '../../game/config/workstations.ts'
 import { getHeld, heldNow, setHeld } from '../../game/state/held.ts'
-import { plotName, poiById, type NodeKind, type Point } from '../../game/config/mapLayout.ts'
+import { plotName, poiById, tileAt, type NodeKind, type Point } from '../../game/config/mapLayout.ts'
 import { createEngine, type TapTarget } from '../../game/engine/canvasRenderer.ts'
 import type { WorldEvent } from '../../game/engine/world.ts'
 import {
@@ -35,6 +49,8 @@ import {
   type Rotation,
 } from '../../game/state/rules.ts'
 import { getScene, subscribeScene } from '../../game/state/scene.ts'
+import { postActivity } from '../../game/state/storageAdapter.ts'
+import { subscribeDishShared } from '../../game/state/together.ts'
 import {
   dispatch,
   flush,
@@ -42,10 +58,13 @@ import {
   getIslaState,
   useIslaStore,
 } from '../../game/state/useIslaStore.ts'
+import { ChatPanel } from './ChatPanel.tsx'
 import { CoopOverlay } from './CoopOverlay.tsx'
 import { HoldSlot } from './HoldSlot.tsx'
 import { Minimap } from './Minimap.tsx'
 import { BlueprintModal, RepairModal } from '../modals/PoiModal.tsx'
+import { CookingModal } from '../modals/CookingModal.tsx'
+import { ProductionModal } from '../modals/ProductionModal.tsx'
 import { SignboardModal } from '../modals/SignboardModal.tsx'
 import { StationModal } from '../modals/StationModal.tsx'
 import { CostList, PixelButton, type BuildMode } from './ui.tsx'
@@ -171,7 +190,12 @@ function PlotPopover({
           active={affordable}
           disabled={!affordable}
           onClick={async () => {
-            if (await dispatch({ type: 'unlockPlot', plot })) onUnlocked()
+            if (await dispatch({ type: 'unlockPlot', plot })) {
+              const cur = getIslaState()
+              const name = cur.shared?.players.find((p) => p.id === cur.shared?.me)?.name ?? 'Islander'
+              postActivity(`${name} unlocked plot (${plot})`)
+              onUnlocked()
+            }
           }}
         >
           Unlock
@@ -195,12 +219,44 @@ export function IslandStage({
   const [plot, setPlot] = useState<PlotTarget | null>(null)
   const [signOpen, setSignOpen] = useState(false)
   const [station, setStation] = useState<StationId | null>(null)
+  const [building, setBuilding] = useState<{ id: PlaceableBuildingId; uid: string; x: number; y: number } | null>(null)
+  const [cookingLevel, setCookingLevel] = useState<number | null>(null)
+  const [sapling, setSapling] = useState<{ x: number; y: number; kind: 'palm' | 'bamboo' } | null>(null)
   const [picked, setPicked] = useState<Point | null>(null)
+  const [useBait, setUseBait] = useState(false)
+  const useBaitRef = useRef(useBait)
+  useBaitRef.current = useBait
+  const [toast, setToast] = useState<string | null>(null)
+  const toastTimer = useRef<number>(0)
+  const showToast = useCallback((msg: string) => {
+    setToast(msg)
+    window.clearTimeout(toastTimer.current)
+    toastTimer.current = window.setTimeout(() => setToast(null), 2800)
+  }, [])
+  useEffect(
+    () =>
+      subscribeDishShared((dishName, note) => {
+        showToast(note ? `Partner shared ${dishName}: "${note}"` : `Partner shared ${dishName}!`)
+        sfx.sfxCoin()
+      }),
+    [showToast],
+  )
+  const tinkerLvl = save.extraHelpers?.tinker_raccoon ?? 0
+  const tinkerOn = save.helperPerks?.tinkerAuto !== false
+  useEffect(() => {
+    if (!tinkerLvl || !tinkerOn) return
+    const ms = TINKER_RACCOON.cycleSeconds[Math.min(tinkerLvl, 5) - 1] * 1000
+    const id = window.setInterval(() => {
+      void dispatch({ type: 'runTinkerCycle' })
+    }, ms)
+    return () => window.clearInterval(id)
+  }, [tinkerLvl, tinkerOn])
   const [self, setSelf] = useState<SelfTarget | null>(null)
   const [structure, setStructure] = useState<string | null>(null)
   const [blueprint, setBlueprint] = useState<ItemId | null>(null)
   const inside = useSyncExternalStore(subscribeScene, getScene) === 'cabin'
   const pickedItem = picked && !inside ? itemAt(save, picked.x, picked.y) : undefined
+  const pickedBuilding = picked && !inside ? buildingAt(save, picked.x, picked.y) : undefined
   const pickedFurniture = picked && inside ? cabinItemAt(save, picked.x, picked.y) : undefined
 
   // what the Rotate button would turn: the picked item, else the one being placed or moved
@@ -239,7 +295,8 @@ export function IslandStage({
   useEffect(() => {
     function onKey(e: KeyboardEvent): void {
       if (e.key.toLowerCase() !== 'r' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
-      if ((e.target as Element).closest?.('input, textarea, dialog')) return
+      const el = e.target as HTMLElement | null
+      if (el?.isContentEditable || el?.closest?.('input, textarea, select, dialog')) return
       void rotateRef.current()
     }
     window.addEventListener('keydown', onKey)
@@ -277,11 +334,26 @@ export function IslandStage({
       if (await dispatch({ type: 'move', from: mode.from, x, y, rot: mode.rot ?? 0 })) onMode({ type: 'edit' })
       return
     }
+    if (mode?.type === 'moveBuilding') {
+      if (await dispatch({ type: 'moveBuilding', from: mode.from, x, y, rot: mode.rot ?? 0 })) {
+        onMode({ type: 'edit' })
+      }
+      return
+    }
+    if (mode?.type === 'placeBuilding') {
+      if (buildingAt(current, x, y) || itemAt(current, x, y)) return setPicked({ x, y })
+      setPicked(null)
+      if (await dispatch({ type: 'placeBuilding', item: mode.item, x, y, rot: mode.rot })) {
+        sfx.sfxUnlockFog()
+        onMode(null)
+      }
+      return
+    }
     if (mode?.type === 'plant') {
       if (await dispatch({ type: 'plant', kind: mode.kind, x, y })) sfx.sfxChop()
       return
     }
-    if (itemAt(current, x, y)) return setPicked({ x, y })
+    if (itemAt(current, x, y) || buildingAt(current, x, y)) return setPicked({ x, y })
     setPicked(null)
     if (mode?.type === 'place') await dispatch({ type: 'place', item: mode.item, x, y, rot: mode.rot })
   }
@@ -298,7 +370,17 @@ export function IslandStage({
       } else if (event.type === 'break') {
         const { x, y, kind } = event.node
         if (isExhaustible(kind)) void reward(engine, { type: 'breakNode', x, y }, { x, y })
-        else void flush()
+        else {
+          const bonus = NODE_BONUS_DROP[kind]
+          if (bonus) {
+            for (const [k, v] of Object.entries(bonus)) {
+              if (v) gather(k as Resource, v)
+            }
+          }
+          void flush()
+        }
+      } else if (event.type === 'sapling') {
+        setSapling({ x: event.x, y: event.y, kind: event.kind })
       } else if (event.type === 'herded') {
         void dispatch({ type: 'herd', moves: event.moves })
       } else if (event.type === 'arrive') {
@@ -306,6 +388,44 @@ export function IslandStage({
           const [x, y] = event.target.slice(6).split(',').map(Number)
           void chore(engine, x, y)
         } else if (event.target.startsWith('animal:')) void tend(engine, event.target.slice(7))
+        else if (event.target.startsWith('building:')) {
+          const [bx, by] = event.target.slice(9).split(',').map(Number)
+          const found = buildingAt(getIslaState(), bx, by)
+          if (found) {
+            setBuilding({
+              id: found.id,
+              uid: found.uid ?? productionUid(found.id, found.x, found.y),
+              x: found.x,
+              y: found.y,
+            })
+          }
+        } else if (event.target.startsWith('fish:')) {
+          const [fx, fy] = event.target.slice(5).split(',').map(Number)
+          const current = getIslaState()
+          const tier = current.tools.fishing_rod ?? 0
+          if (tier < 1) {
+            showToast('Craft a Driftwood Rod at the Workbench to fish!')
+            return
+          }
+          const tile = tileAt(fx, fy)
+          const pier = poiById('pier_lagoon')
+          const isPier =
+            !!pier?.spot && pier.spot.x === fx && pier.spot.y === fy && current.repairedPois.includes(pier.id)
+          const isPool = !!tile?.node && ['tide_pool', 'coral_reef'].includes(tile.node) && poolStockOf(current, fx, fy) > 0
+          const biome: FishingBiome = isPier
+            ? 'pier'
+            : isPool
+              ? 'pool'
+              : tile?.terrain === 'water_deep'
+                ? 'deep'
+                : 'shallow'
+          if (biome === 'deep' && !rodDef(tier)?.deepWater) {
+            showToast('Upgrade to Iron-Spool Rod for deep ocean!')
+            return
+          }
+          const baitOn = useBaitRef.current && current.inventory.bait > 0
+          engine.startFishing(fx, fy, biome, baitOn)
+        }
         else if (event.target === 'geode') {
           const geode = getIslaState().shared?.event
           if (geode) void dispatch({ type: 'geodeTap', id: geode.id })
@@ -315,6 +435,16 @@ export function IslandStage({
           void dispatch({ type: 'restock', x, y }).then((ok) => ok && sfx.sfxSplash())
         }
         else if (event.target === 'sign') setSignOpen(true)
+        else if (event.target === 'stove') setCookingLevel(1)
+        else if (event.target.startsWith('tableDish:')) {
+          const tableKey = event.target.slice(10)
+          void dispatch({ type: 'eatTableDish', tableKey }).then((ok) => {
+            if (ok) {
+              sfx.sfxCrit()
+              showToast('Enjoyed dish from the table!')
+            }
+          })
+        }
         else if (event.target.startsWith('poi:')) {
           const poi = poiById(event.target.slice(4))!
           if (isStructure(poi)) setStructure(poi.id)
@@ -326,6 +456,40 @@ export function IslandStage({
       atlas: getAtlas(),
       getState: getIslaState,
       onEvent,
+      onFishing(ev: FishingEvent) {
+        if (ev.type === 'bite') {
+          showToast('Bite! Tap to reel!')
+        } else if (ev.type === 'miss') {
+          showToast(ev.reason === 'timeout' ? 'The fish slipped away...' : 'Missed the hook!')
+        } else if (ev.type === 'catch') {
+          void (async () => {
+            const before = getIslaState().inventory
+            const ok = await dispatch({
+              type: 'fishingCatch',
+              x: ev.target.x,
+              y: ev.target.y,
+              biome: ev.biome,
+              fish: ev.fish.key,
+              perfect: ev.perfect,
+              useBait: ev.useBait,
+              nearPartner: ev.nearPartner,
+              treasure: ev.treasure,
+            })
+            if (!ok) return
+            const after = getIslaState().inventory
+            const gained: Cost = Object.fromEntries(
+              RESOURCES.map(({ key }) => [key, after[key] - before[key]]).filter(([, n]) => Number(n) > 0),
+            )
+            if (Object.keys(gained).length) engine.loot(gained, ev.target)
+            const msg = ev.perfect
+              ? ev.treasure
+                ? `Perfect Catch: ${ev.fish.name} + Sunken Treasure!`
+                : `Perfect Catch: 2x ${ev.fish.name}!`
+              : `Caught ${ev.fish.name}!`
+            showToast(msg)
+          })()
+        }
+      },
       onTap(target) {
         if (target?.type === 'tile') return void arrangeRef.current(target.x, target.y)
         setSelf(target?.type === 'self' ? target : null)
@@ -370,40 +534,65 @@ export function IslandStage({
           valid: (x, y) => canFurnish(save, mode.item, x, y, from, rot),
         })
       }
+      case 'placeBuilding':
+      case 'moveBuilding': {
+        const from = mode.type === 'moveBuilding' ? mode.from : undefined
+        const { w, h } = buildingSize(mode.item, mode.rot)
+        return engine.setPlacement({
+          w,
+          h,
+          highlight: from ? { x: from.x, y: from.y, w, h } : null,
+          valid: (x, y) => canPlaceBuilding(save, mode.item, x, y, from),
+        })
+      }
       case 'editIndoor':
         return engine.setPlacement({
           highlight: furniture && box(furniture, furniture.id, furniture.rot),
           valid: (x, y) => !!cabinItemAt(save, x, y),
         })
-      default:
+      default: {
+        const bldg = picked && !inside ? buildingAt(save, picked.x, picked.y) : undefined
+        const highlight =
+          mode.type === 'move'
+            ? mode.from
+            : bldg
+              ? { x: bldg.x, y: bldg.y, ...buildingSize(bldg.id, bldg.rot) }
+              : picked
         return engine.setPlacement({
-          highlight: mode.type === 'move' ? mode.from : picked,
+          highlight,
           valid: (x, y) =>
             mode.type === 'edit'
-              ? !!itemAt(save, x, y)
+              ? !!itemAt(save, x, y) || !!buildingAt(save, x, y)
               : canPlace(save, x, y, mode.type === 'move' ? mode.from : undefined),
         })
+      }
     }
   }, [mode, save, picked, inside])
 
   const moving = mode?.type === 'move' ? itemAt(save, mode.from.x, mode.from.y) : undefined
   const hint = pickedItem
     ? ITEMS[pickedItem.id].name
-    : pickedFurniture
-      ? CABIN_ITEMS[pickedFurniture.id].name
-      : mode?.type === 'place'
-        ? `Tap a marked tile: ${ITEMS[mode.item].name}`
-        : mode?.type === 'placeIndoor'
-          ? `Tap a marked tile: ${CABIN_ITEMS[mode.item].name}`
-          : mode?.type === 'cabin'
-            ? 'Tap a marked spot for the cabin'
-            : mode?.type === 'plant'
-              ? `Tap open grass or sand: ${CROPS[mode.kind].name}`
-              : moving
-              ? `Tap a new spot: ${ITEMS[moving.id].name}`
-              : mode?.type === 'moveIndoor'
-                ? `Tap a new spot: ${CABIN_ITEMS[mode.item].name}`
-                : 'Tap something to move it'
+    : pickedBuilding
+      ? buildingMeta(pickedBuilding.id).name
+      : pickedFurniture
+        ? CABIN_ITEMS[pickedFurniture.id].name
+        : mode?.type === 'place'
+          ? `Tap a marked tile: ${ITEMS[mode.item].name}`
+          : mode?.type === 'placeBuilding'
+            ? `Tap a marked spot: ${buildingMeta(mode.item).name}`
+            : mode?.type === 'moveBuilding'
+              ? `Tap a new spot: ${buildingMeta(mode.item).name}`
+              : mode?.type === 'placeIndoor'
+                ? `Tap a marked tile: ${CABIN_ITEMS[mode.item].name}`
+                : mode?.type === 'cabin'
+                  ? 'Tap a marked spot for the cabin'
+                  : mode?.type === 'plant'
+                    ? `Tap open grass or sand: ${CROPS[mode.kind].name}`
+                    : moving
+                      ? `Tap a new spot: ${ITEMS[moving.id].name}`
+                      : mode?.type === 'moveIndoor'
+                        ? `Tap a new spot: ${CABIN_ITEMS[mode.item].name}`
+                        : 'Tap something to move it'
 
   // outdoor art only turns once it is placed, so the banner shows what Rotate did
   const facing = !picked && (mode?.type === 'place' || mode?.type === 'move') ? `, facing ${'SWNE'[mode.rot ?? 0]}` : ''
@@ -451,6 +640,27 @@ export function IslandStage({
             />
           )}
           <CoopOverlay self={self} onClose={closeWheel} />
+          {toast && (
+            <div
+              className="frame frame-panel pointer-events-none absolute top-14 left-1/2 z-20 max-w-[calc(100%-1rem)] -translate-x-1/2 px-2 py-1 text-center text-xs text-ink"
+              role="status"
+            >
+              {toast}
+            </div>
+          )}
+          {!mode && !inside && (save.tools.fishing_rod ?? 0) > 0 && (
+            <button
+              type="button"
+              className={`frame ${useBait && save.inventory.bait > 0 ? 'frame-active' : 'frame-button'} absolute top-1.5 right-16 flex min-h-12 cursor-pointer items-center gap-1 px-1.5 text-xs text-ink`}
+              aria-pressed={useBait && save.inventory.bait > 0}
+              onClick={() => setUseBait((b) => !b)}
+              title="Toggle Fishing Bait (-35% wait, higher rare odds)"
+            >
+              <img className="pixelated" src={getAtlas().uiIcons.icon_bait.url} width={20} height={20} alt="" />
+              <span>{save.inventory.bait}</span>
+            </button>
+          )}
+          {!mode && <ChatPanel />}
           {!mode && !inside && <HoldSlot />}
           {/* the placement banner uses the same corner */}
           {!mode && !inside && <Minimap engine={getEngine} />}
@@ -483,6 +693,37 @@ export function IslandStage({
                       Pick up
                     </PixelButton>
                   )}
+                </>
+              )}
+              {picked && pickedBuilding && (
+                <>
+                  <PixelButton
+                    onClick={() =>
+                      onMode({
+                        type: 'moveBuilding',
+                        item: pickedBuilding.id,
+                        from: { x: pickedBuilding.x, y: pickedBuilding.y },
+                        rot: pickedBuilding.rot,
+                      })
+                    }
+                  >
+                    Move
+                  </PixelButton>
+                  <PixelButton
+                    onClick={async () => {
+                      if (
+                        await dispatch({
+                          type: 'pickUpBuilding',
+                          x: pickedBuilding.x,
+                          y: pickedBuilding.y,
+                        })
+                      ) {
+                        setPicked(null)
+                      }
+                    }}
+                  >
+                    Pick up
+                  </PixelButton>
                 </>
               )}
               {picked && pickedFurniture && (
@@ -518,6 +759,49 @@ export function IslandStage({
       )}
       {blueprint && <BlueprintModal item={blueprint} onClose={() => setBlueprint(null)} />}
       {station && <StationModal station={station} onClose={() => setStation(null)} />}
+      {sapling && (
+        <div
+          className="frame frame-panel absolute bottom-16 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 px-2 py-1 text-xs text-ink"
+          role="dialog"
+          aria-label="Remove sapling"
+        >
+          <span>{sapling.kind === 'palm' ? 'Palm Sapling' : 'Bamboo Shoot'}</span>
+          <PixelButton
+            active
+            onClick={async () => {
+              if (await dispatch({ type: 'uproot', x: sapling.x, y: sapling.y })) {
+                sfx.sfxChop()
+                engineRef.current?.sparkle({ x: sapling.x, y: sapling.y })
+              }
+              setSapling(null)
+            }}
+          >
+            Uproot (+1)
+          </PixelButton>
+          <PixelButton onClick={() => setSapling(null)}>Cancel</PixelButton>
+        </div>
+      )}
+      {building && (
+        <ProductionModal
+          id={building.id}
+          uid={building.uid}
+          x={building.x}
+          y={building.y}
+          onOpenCooking={
+            building.id === 'bakery'
+              ? () => {
+                  const lvl = stationLevelOf(getIslaState(), building.uid)
+                  setBuilding(null)
+                  setCookingLevel(lvl)
+                }
+              : undefined
+          }
+          onClose={() => setBuilding(null)}
+        />
+      )}
+      {cookingLevel !== null && (
+        <CookingModal stationLevel={cookingLevel} onClose={() => setCookingLevel(null)} />
+      )}
     </main>
   )
 }

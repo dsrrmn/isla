@@ -27,6 +27,8 @@ import {
   type FarmRecipeId,
 } from '../config/farming.ts'
 import { CROPS, type Cost, type Resource } from '../config/economy.ts'
+import { BUFF_GROWTH_MULT } from '../config/production.ts'
+import { foodBuffBonus } from './cooking.ts'
 import { tileAt, type Point } from '../config/mapLayout.ts'
 import {
   addResources,
@@ -41,6 +43,7 @@ import {
   tileKey,
   type SaveData,
 } from './rules.ts'
+import { onProductionBuilding } from './production.ts'
 
 export interface Farmland extends Point {
   /** watered until then */
@@ -67,6 +70,8 @@ export interface Animal extends Point {
   /** produce accrues from here */
   since: number
   held: number
+  /** optional player-chosen name (max 18 chars, emoji-free) */
+  name?: string
 }
 
 export type FarmOp = 'till' | 'untill' | 'cutGrass' | 'water' | 'sow' | 'harvest' | 'fertilize'
@@ -113,7 +118,10 @@ export function cropProgress(save: SaveData, crop: FieldCrop, now: number): numb
   const wet = nearWater(save, crop.x, crop.y)
     ? elapsed
     : Math.min(elapsed, Math.max(0, wetUntil - crop.since))
-  return Math.min(FARM_CROPS[crop.kind].seconds, crop.grown + (wet + (elapsed - wet) * DRY_SPEED) / 1000)
+  const buff =
+    ((save.buffs?.growth ?? 0) > now ? BUFF_GROWTH_MULT : 1) *
+    (1 + foodBuffBonus(save, 'growthSpeed', now))
+  return Math.min(FARM_CROPS[crop.kind].seconds, crop.grown + ((wet + (elapsed - wet) * DRY_SPEED) / 1000) * buff)
 }
 
 /** 0..3; 3 is ready to harvest. */
@@ -142,6 +150,7 @@ export const hasGrass = (save: SaveData, x: number, y: number): boolean =>
   !farmlandAt(save, x, y) &&
   !plantedAt(save, x, y) &&
   !onCabin(save, x, y) &&
+  !onProductionBuilding(save, x, y) &&
   !siteTiles.some((t) => t.x === x && t.y === y)
 
 export const canTill = (save: SaveData, x: number, y: number): boolean =>

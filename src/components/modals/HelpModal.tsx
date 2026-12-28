@@ -61,6 +61,16 @@ const SECTIONS: [string, string[]][] = [
     ],
   ],
   [
+    'Workstations & Shelters',
+    [
+      'Deep Quarry turns planks and wood into Stone plus bonus Clay or Iron Ore.',
+      'Composter brews spare seeds or crops into Rich Compost. Fish Hatchery breeds Fish Fry.',
+      'Animal Barn and Chicken Coop hold feed troughs, auto-feed nearby herds, collect drops, and let you name animals.',
+      'Seed Mill & Silo turns crops into extra seeds and tracks stored animal feed.',
+      'Brick Oven bakes farm produce into Island Meals for 15m buffs or Shell Coins.',
+    ],
+  ],
+  [
     'Making it home',
     [
       'Place decor from the Build tab. Edit layout moves, turns or refunds it. R also rotates.',

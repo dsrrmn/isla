@@ -1,7 +1,10 @@
 /** Cosmetic helper roaming: chest -> matching node -> chest. Loot comes from timestamps only. */
 import { HELPERS, type HelperId } from '../config/economy.ts'
+import type { ExtraHelperId } from '../config/extraHelpers.ts'
 import type { Point } from '../config/mapLayout.ts'
 import { isMature, type NodeState, type World } from './world.ts'
+
+export type AnyHelperId = HelperId | ExtraHelperId
 
 const SPEED = 1.7 // tiles per second
 const WORK_TIME = 2.4
@@ -12,21 +15,45 @@ const RANGE = 12
 const beside = (a: Point) => (p: Point) => Math.abs(p.x - a.x) + Math.abs(p.y - a.y) === 1
 
 export interface HelperActor extends Point {
-  id: HelperId
+  id: AnyHelperId
   path: Point[]
   facing: 1 | -1
   mode: 'rest' | 'out' | 'work' | 'back'
   timer: number
   walkTime: number
   node: NodeState | null
+  /** target tile for capybara (barn/coop/animal) or fisher_cat (pool/pier/shore) */
+  spot?: Point | null
+  /** live status text shown in the Helpers tab */
+  status?: string
 }
 
-export function createHelper(id: HelperId, world: World): HelperActor {
+export function createHelper(id: AnyHelperId, world: World): HelperActor {
   const { chest } = world
   const home = [[0, 1], [-1, 0], [1, 0]]
     .map(([dx, dy]) => ({ x: chest.x + dx, y: chest.y + dy }))
     .find((p) => world.canWalk(p.x, p.y)) ?? { x: chest.x, y: chest.y + 1 }
-  return { id, ...home, path: [], facing: 1, mode: 'rest', timer: 0.5, walkTime: 0, node: null }
+  return {
+    id,
+    ...home,
+    path: [],
+    facing: 1,
+    mode: 'rest',
+    timer: 0.5,
+    walkTime: 0,
+    node: null,
+    spot: null,
+    status:
+      id === 'capybara'
+        ? 'Tending Animals'
+        : id === 'fisher_cat'
+          ? 'Fishing at Pier'
+          : id === 'tinker_raccoon'
+            ? 'Managing Stations'
+            : id === 'timber'
+              ? 'Gathering Wood'
+              : 'Mining Stone',
+  }
 }
 
 /** Advances one helper. Returns the node while a work swing lands, for particles. */
@@ -78,14 +105,70 @@ export function stepHelper(
   const before = helper.timer
   helper.timer -= dt
   if (helper.mode === 'work') {
-    const node = helper.node!
-    if (helper.timer > 0 && node.hp > 0) {
+    const node = helper.node
+    if (helper.timer > 0 && (!node || node.hp > 0)) {
       // one chip every 0.6s
-      return Math.floor(before / 0.6) !== Math.floor(helper.timer / 0.6) ? node : null
+      return node && Math.floor(before / 0.6) !== Math.floor(helper.timer / 0.6) ? node : null
     }
+    helper.spot = null
     helper.mode = 'back'
     helper.path = world.route(helper, beside(chest)) ?? []
   } else if (helper.timer <= 0) {
+    if (helper.id === 'capybara') {
+      const animals = world.herd.actors.filter(
+        (a) => Math.abs(a.x - chest.x) <= RANGE && Math.abs(a.y - chest.y) <= RANGE,
+      )
+      const pick = animals[Math.floor(random() * animals.length)]
+      const target = pick ? { x: Math.round(pick.x), y: Math.round(pick.y) } : chest
+      const path = world.route(helper, beside(target))
+      if (path) {
+        helper.node = null
+        helper.spot = target
+        helper.status = pick ? 'Tending Animals' : 'Checking Barn & Coop'
+        helper.path = path
+        helper.mode = 'out'
+      } else {
+        helper.timer = REST_TIME
+      }
+      return null
+    }
+    if (helper.id === 'fisher_cat') {
+      const pools = world.nodes.filter(
+        (n) =>
+          (n.kind === 'tide_pool' || n.kind === 'coral_reef') &&
+          n.hp > 0 &&
+          Math.abs(n.x - chest.x) <= RANGE + 4 &&
+          Math.abs(n.y - chest.y) <= RANGE + 4 &&
+          world.isOpen(n.x, n.y),
+      )
+      const pick = pools[Math.floor(random() * pools.length)]
+      const path = pick && world.route(helper, beside(pick))
+      if (pick && path) {
+        helper.node = pick
+        helper.spot = { x: pick.x, y: pick.y }
+        helper.status = pick.rich ? 'Fishing at Pier' : 'Fishing at Pool'
+        helper.path = path
+        helper.mode = 'out'
+      } else {
+        helper.status = 'Casting at Shore'
+        helper.timer = REST_TIME
+      }
+      return null
+    }
+    if (helper.id === 'tinker_raccoon') {
+      const target = { x: chest.x + (random() > 0.5 ? 2 : -2), y: chest.y + 1 }
+      const path = world.route(helper, beside(target)) ?? world.route(helper, beside(chest))
+      if (path && path.length) {
+        helper.node = null
+        helper.spot = target
+        helper.status = 'Managing Stations'
+        helper.path = path
+        helper.mode = 'out'
+      } else {
+        helper.timer = REST_TIME
+      }
+      return null
+    }
     const targets = world.nodes.filter(
       (n) =>
         n.hp > 0 &&
@@ -93,12 +176,14 @@ export function stepHelper(
         Math.abs(n.x - chest.x) <= RANGE &&
         Math.abs(n.y - chest.y) <= RANGE &&
         world.isOpen(n.x, n.y) &&
-        HELPERS[helper.id].nodes.includes(n.kind),
+        HELPERS[helper.id as HelperId].nodes.includes(n.kind),
     )
     const node = targets[Math.floor(random() * targets.length)]
     const path = node && world.route(helper, beside(node))
     if (path) {
       helper.node = node
+      helper.spot = null
+      helper.status = helper.id === 'timber' ? 'Gathering Wood' : 'Mining Stone'
       helper.path = path
       helper.mode = 'out'
     } else {

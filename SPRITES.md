@@ -64,6 +64,9 @@ Every sprite matrix uses single-character keys mapped strictly to these 20 color
 - **Fog of war:** terrain, nodes and points of interest are drawn first, then two drifting layers of mist in world space: a mist sheet (4 px/s sideways) at 0.58, 0.78 or 0.92 alpha for tiles 1, 2 or 3+ from open land, and sparser wisps (diagonal) at 0.22. Open tiles beside fog get a 6px stepped bleed (0.28, 0.14, 0.06), pre-baked for all neighbour combinations by `bakeFogEdges()`.
 - **Animals** (`src/assets/sprites/animals.ts`, 16x16, facing east, mirrored for west): `cow_0/1`, `calf_0/1`, `chicken_0/1`, `chick_0/1`, `pig_0/1`, `piglet_0/1`. Love hearts and item bubbles are drawn by the renderer.
 - **Farming** (`src/assets/sprites/farm.ts`): `farmland_dry`, `farmland_wet`, `tall_grass`, `crop_<wheat|carrot|potato|pumpkin|melon>_0..3`, `stone_well`, `fence_gate` (`_side`, `_half`, `_open`) and the farm-goods icons.
+- **Production Buildings & Bakery** (`src/assets/sprites/production.ts`, locked 20-color palette, zero emojis): `deep_quarry` (32x32), `composter` (16x16), `fish_hatchery` (32x16), `animal_barn` (32x32), `chicken_coop` (32x32), `seed_mill` (32x32), `bakery` (32x16); icons `icon_clay`, `icon_iron`, `icon_berry`, `icon_coconut`, `icon_coin`, `icon_bread`, `icon_scone`, `icon_hash`, `icon_tart`, `icon_flatbread`, and buff badges `icon_buff_growth`, `icon_buff_swing`, `icon_buff_crit`, `icon_buff_drops`.
+- **Fishing** (`src/assets/sprites/fishing.ts` & `avatar_cast` in `avatars.ts`, locked 20-color palette, zero emojis): `rod_driftwood`, `rod_bamboo`, `rod_iron`, `rod_starlight`, `bobber_idle_0/1`, `bobber_bite`, `icon_bait`, `icon_treasure_chest`, `fish_tide`, `fish_snapper`, `fish_lagoon_carp`, `fish_deep_tuna`, `fish_lantern`, `fish_golden_koi`.
+- **Build Category Tab Icons** (`src/assets/sprites/uiIcons.ts`, 16x16): `icon_tab_production`, `icon_tab_ranch`, `icon_tab_landmarks`, `icon_tab_decor`.
 
 ## 5. Day / Golden Hour / Night Lighting Overlay
 Synced to local device clock (with a manual debug toggle in Settings):
@@ -82,3 +85,17 @@ Synced to local device clock (with a manual debug toggle in Settings):
   - `sfxCoin`: Crisp two-tone retro ding (`B5 -> E6`).
   - `sfxCoopSpawn`: Distinct bell fanfare alerting both players.
   - `toggleRadio`: a slow random walk over a C pentatonic scale; silent while muted or hidden, off on leaving the cabin.
+
+## 5. Step I Helpers & Cooking Icons (16x16, Locked 20-Color Palette)
+- **Helpers (`src/assets/sprites/helpers.ts`):** `capybara_0`, `capybara_1` (Ranch Capybara, 2-frame idle/walk), `fisher_cat_0`, `fisher_cat_1` (Fisher Cat, 2-frame idle/walk).
+- **Food Icons (`src/assets/sprites/food.ts`, merged into `uiIcons`):** `food_tide_skewers`, `food_garlic_fish`, `food_truffle_pasta`, `food_egg_omelette`, `food_potato_stew`, `food_pumpkin_pie`, `food_berry_broth`, `food_country_loaf`, `food_berry_tart`, `food_coconut_pie`, `food_herb_flatbread`, `food_melon_cooler`, `food_coconut_coffee`, `food_halo_halo` (strictly zero mangoes, zero ampalaya, zero string beans, zero emojis).
+- **Chat Icon (`src/assets/sprites/uiIcons.ts`):** `icon_chat` (16x16 pixel speech bubble with 3 dots).
+- **Chat Chime (`src/audio/sfx.ts`):** `sfxChat` (soft two-note sine ping `G5 -> C6`, low gain).
+
+## 6. Step K Tinker Raccoon, Workstations & Gourmet Icons (Locked 20-Color Palette)
+- **Helper (`src/assets/sprites/helpers.ts`, 16x16):** `tinker_raccoon_0`, `tinker_raccoon_1`.
+- **Workstations (`src/assets/sprites/workstations.ts`):** `dairy_press` (16x16), `preserves_barrel` (16x16), `brewing_bar` (32x16), `loom` (32x16), `glassblower` (32x16), `foundry` (32x16).
+- **Intermediate & Dish Icons (16x16, merged into `uiIcons`):** `icon_butter`, `icon_aged_cheese`, `icon_berry_jam`, `icon_coconut_syrup`, `icon_pickled_carrots`, `icon_salted_fish`, `icon_coconut_coffee`, `icon_berry_tea`, `icon_melon_fizz`, `icon_spiced_milk`, `icon_woven_cloth`, `icon_sturdy_rope`, `icon_glass_pane`, `icon_starlight_glass`, `icon_iron_ingot`, `icon_iron_nails`, `icon_forged_steel`, `food_cheesy_potatoes`, `food_garlic_butter_bread`, `food_truffle_cheese_tart`, `food_creamy_fish_chowder`.
+
+## 7. Step L Expanded Recipe Icons (16x16, Locked 20-Color Palette)
+- `src/assets/sprites/expandedRecipes.ts` (merged into `uiIcons`): `icon_wood_chips`, `icon_bamboo_slats`, `icon_wooden_stakes`, `icon_shipping_crate`, `icon_charcoal`, `icon_fired_bricks`, `icon_ceramic_pot`, `icon_smooth_cobble`, `icon_rich_mulch`, `icon_super_fertilizer`, `icon_lagoon_fry`, `icon_golden_fry`, `icon_flour`, `icon_animal_feed`, `icon_wildflower_seeds`, `icon_obsidian`, `icon_crystal`.

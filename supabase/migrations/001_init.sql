@@ -1125,8 +1125,8 @@ end $$;
 -- ===========================================================================
 do $seed$
 declare
-  player_one_uuid text := '';  -- paste the first User UID between the quotes
-  player_two_uuid text := '';  -- paste the second User UID between the quotes
+  player_one_uuid text := '99b8e8eb-d63d-473b-932c-d31e4dd8db76';
+  player_two_uuid text := '5d33c5d3-ef4c-4204-aa03-6bbefe0327cf';
   v_player uuid;
   v_island uuid;
   v_station record;

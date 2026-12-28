@@ -1,6 +1,6 @@
 # HANDOFF.md
 
-## Status: Expansion Step E complete (2026-12-14), not yet run against real Supabase
+## Status: Update Step L implemented (2026-12-28), pending Node 22 build/test verification on target host
 
 The world is a 64x64 archipelago (256 plots) with translucent mist fog, viewport culling, 2x-4x zoom and a
 minimap. Step B added 14 lootable caches, 9 repairable structures, 3 blueprint decor items and a
@@ -8,17 +8,37 @@ cut-off southern islet (GAMEPLAY.md 4c). Step C added the craftable Island Cabin
 17 indoor items (GAMEPLAY.md 4d). Step D added a phone-landscape layout, 4-way rotation, a movable
 signboard and Harvest Chest, and finite, replantable resources (GAMEPLAY.md 4e). Step E added crop
 farming, five crops, wild grass, cows, chickens, pigs, fence gates and the Stone Well (GAMEPLAY.md
-4f, 4g). Two private accounts share one island.
+4f, 4g). Step F added Deep Quarry, Composter, Fish Hatchery, Animal Barn, Chicken Coop, Seed Mill &
+Silo, Brick Oven / Bakery, 15m meal buffs, Shell Coins, animal renaming, held-item Realtime Presence
+sync, and `005_production_buildings.sql` (GAMEPLAY.md 4h). Step G added craftable Fishing Rods
+(Tiers 1-4), Fishing Bait, active casting/bobber/Pixel Reel Bar mechanics, 6 fish species, Sunken
+Treasure, live co-op fishing line sync, Proximity Spark, and `006_fishing_rods.sql` (GAMEPLAY.md 4i).
+Step H added strict 4-directional A* pathfinding with blocked `X` indicator and `sfxBlocked`, instant
+sapling/shoot uprooting with refund, standardized 4-category Build tab with custom 16x16 pixel icons,
+multiple crafting station instances with independent `Lv.1..5` upgrades & queues, canvas badges/bars,
+and `007_stations_and_pathfinding.sql` (GAMEPLAY.md 4j). Step I added Ranch Capybara & Fisher Cat
+roaming helpers, toggleable perks (Timber Spirit auto-replant, Crab Miner `+15%` Quarry/Kiln aura
+within 4 tiles of Harvest Chest), 14-dish Recipe Book across 4 categories with mastery & Star-Quality
+dishes, Pantry (Eat/Sell/Share/Serve on Cabin table), Shared Plate daily Heart Gem bonus, live
+`dish_shared` toast, and `008_helpers_and_cooking.sql` (GAMEPLAY.md 4k). Step J added in-game
+two-player pixel chat (`ChatPanel.tsx`, `icon_chat`, `sfxChat`, unread badge, avatar-tinted names,
+activity feed lines), desktop hover outlines & floating labels, `Island` tab status overview card
+(ready crafts, chest fill %, active food buffs), binary-heap capped A* pathfinding, input isolation,
+and `009_chat_and_polish.sql` (GAMEPLAY.md 4l). Step K added Tinker Raccoon (station manager
+helper with auto-collect, pinned Auto-Queue Recipe, and `+10%..+30%` craft speed scaling), 6 new
+upgradeable workstations (Dairy Press, Preserves Barrel, Brewing Bar, Loom, Glassblower, Metal
+Foundry) with 17 recipes, 4 new gourmet dishes, 21 procedural pixel icons + 6 workstation sprites +
+2 Tinker Raccoon frames, and `010_tinker_and_workstations.sql` (GAMEPLAY.md 4m). Step L added 18
+expanded workstation recipes across Sawmill, Kiln, Deep Quarry (`Lv.2`/`Lv.3` locks), Composter,
+Fish Hatchery (`Lv.3` lock), and Seed Mill, 17 16x16 pixel icons, Rich Mulch / Super Fertilizer /
+Mixed Animal Feed gameplay integration, a `Sell Goods` section for Shell Coins, and
+`011_expanded_recipes.sql` (GAMEPLAY.md 4n). Two private accounts share one island.
 
 ## Upgrading an existing database
 
-**In the SQL Editor run all of `001_init.sql`, `002_world_and_cabin.sql`, `003_resources.sql` and
-`004_farming.sql`, in that order, then reload both devices.** 001 changed in Step E (two new items,
-new cache loot). The UUID quotes in 001 may stay empty.
-
-**Always run all four.** Each later file redefines functions of the earlier ones. Until 004 has run,
-the game stops at a message asking for them. Update both devices together. Caches already opened are
-paid their new seeds and crops once.
+**In the SQL Editor paste and run `supabase/full_schema.sql` (generated from `001`–`011`,
+pre-filled with both account UIDs), OR run `001_init.sql` through `011_expanded_recipes.sql` in
+order. Then reload both devices.** `map_version` is now `13`.
 
 001 upgrades older islands once: decor standing where a POI now is gets removed and refunded, a
 station there moves back towards its starting spot, and a pre-Step A island moves to the 64x64
@@ -31,10 +51,11 @@ centre.
 - [ ] **2. Create the two accounts.** Authentication > Users > Add user > Create new user, twice.
   Use `<username>@isla.local` with a strong password and tick "Auto Confirm User". In the game you
   type only the username.
-- [ ] **3. Run the migrations with your UUIDs.** Copy each user's UID. Paste all of
-  `supabase/migrations/001_init.sql` into the SQL Editor, put the UIDs between the two empty quotes
-  in the SEED block at the bottom, and press Run. Then run `002_world_and_cabin.sql`,
-  `003_resources.sql` and `004_farming.sql` the same way.
+- [ ] **3. Run the migrations with your UUIDs.** `supabase/migrations/001_init.sql` and
+  `supabase/full_schema.sql` are pre-filled with both account UIDs
+  (`player1_id`: `99b8e8eb-d63d-473b-932c-d31e4dd8db76`,
+  `player2_id`: `5d33c5d3-ef4c-4204-aa03-6bbefe0327cf`). Paste and run `supabase/full_schema.sql`
+  once in the SQL Editor (or `001_init.sql` through `011_expanded_recipes.sql` in order).
 - [ ] **4. Deploy to Vercel.** Run `npx vercel`, or push to a private GitHub repo and import it
   (framework Vite, build `npm run build`, output `dist`). Under Settings > Environment Variables
   add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (values as in your `.env`, never a secret or
@@ -89,10 +110,38 @@ or fully covered window counts as away. To test the geode, run
 | `src/game/state/rules.ts` | Pure `applyAction(save, action, now)`, `canPlace`, chest math, save parsing |
 | `src/game/state/storageAdapter.ts` | Supabase client, RPC and change-feed adapter, localStorage adapter |
 | `src/game/state/together.ts` | Presence, broadcast, heartbeat, geode timer |
+| `supabase/full_schema.sql` | Combined idempotent schema (`001`–`011`, pre-filled UIDs) for single-paste Supabase setup |
 | `supabase/migrations/001_init.sql` | Tables, RLS, RPCs, realtime, seed |
 | `supabase/migrations/002_world_and_cabin.sql` | Cabin columns, `island_cabin_decor`, three RPCs |
 | `supabase/migrations/003_resources.sql` | `depleted`, `planted`, `rot`; `break_node`, `plant_crop`, `restock_spot` |
 | `supabase/migrations/004_farming.sql` | `farmland`, `crops`, `animals`; farm and animal RPCs |
+| `supabase/migrations/005_production_buildings.sql` | Step F `production_storage`, `buffs`, `protected` flag, extended `station_type`, production/shelter/bakery/rename RPCs |
+| `src/game/config/production.ts` | Step F buildings, recipes, meals, buffs, shelter feed ranges, bonus drops. Tune here |
+| `src/game/state/production.ts` | Pure Step F building, queue, trough, meal, buff, and animal-naming rules |
+| `src/assets/sprites/production.ts` | Procedural sprites for Step F buildings, resource/meal icons, and buff badges |
+| `src/components/modals/ProductionModal.tsx` | Walk-to-interact modal for Quarry, Composter, Hatchery, Barn, Coop, Seed Mill & Bakery |
+| `supabase/migrations/006_fishing_rods.sql` | Step G `pool_stock`, `fishing_rod` tiers 1-4 in `upgrade_tool`, `craft_fishing_bait`, `sell_fish`, `claim_fishing_catch` |
+| `src/game/config/fishing.ts` | Step G rods, bait recipes, fish species, Sunken Treasure, reel timings |
+| `src/game/state/fishing.ts` | Pure Step G fishing rules & finite pool stock helpers |
+| `src/game/engine/fishing.ts` | DOM-free casting/bobber/bite/reel state machine & weighted catch picker |
+| `src/assets/sprites/fishing.ts` | Procedural sprites for rods, bobbers, bait, treasure chest & 6 fish species |
+| `supabase/migrations/007_stations_and_pathfinding.sql` | Step H `uid`/`level` on `island_decor`, `station_id` on queue, `uproot_planted_node`, `upgrade_station_instance`, `queue_station_job`, `claim_station_job` |
+| `src/game/engine/pathfinding.ts` | Strict 4-directional A* pathfinder (no clipping) |
+| `src/game/config/stations.ts`, `state/stations.ts` | Per-station Lv.1-5 curve, extra Sawmills/Kilns, Build tab tags, uproot & independent queues |
+| `supabase/migrations/008_helpers_and_cooking.sql` | Step I `extra_helpers`, `helper_perks`, `cooking_mastery`, `pantry`, `shared_plate`, `food_buffs`, `table_dishes`, `last_shared_meal_day`, Crab Miner aura in `queue_station_job`, and 9 RPCs |
+| `src/game/config/extraHelpers.ts`, `cooking.ts` | Step I Capybara/Fisher Cat defs, Crab boost aura, 14 dishes & Star/Shared multipliers |
+| `src/game/state/cooking.ts`, `cooking.test.ts` | Pure Step I helper/cooking/sharing rules, active food buff helpers, and unit tests |
+| `src/assets/sprites/food.ts` | 14 procedural 16x16 dish icons (locked 20-color palette) |
+| `src/components/modals/CookingModal.tsx` | 4-category Recipe Book, Pantry (Eat/Share/Sell/Serve), and Shared Plate banner |
+| `supabase/migrations/009_chat_and_polish.sql` | Step J `island_chat_messages`, `island_dishes`, `island_helpers.perk_enabled` (+ `ranch_capybara`/`fisher_cat`), `station_decor_id` FK, `send_chat_message` RPC |
+| `src/game/state/chat.ts`, `chat.test.ts` | Pure chat state, emoji stripping, localStorage persistence, and binary-heap A* tests |
+| `src/components/hud/ChatPanel.tsx` | Collapsible desktop / mobile drawer pixel chat with unread badge & activity feed |
+| `supabase/migrations/010_tinker_and_workstations.sql` | Step K `auto_recipe_key`, `tinker_raccoon`, 6 workstations, 17 recipes, 4 gourmet dishes, `set_station_auto_recipe`, `run_tinker_raccoon_cycle` |
+| `src/game/config/workstations.ts`, `state/workstations.test.ts` | Step K Tinker Raccoon curves, 6 workstations, 17 recipes, 4 gourmet dishes & unit tests |
+| `src/assets/sprites/workstations.ts` | 6 workstation sprites + 17 intermediate/drink icons + 4 gourmet dish icons (locked 20-color palette) |
+| `supabase/migrations/011_expanded_recipes.sql` | Step L `isla_expanded_recipes_config()` & atomic `sell_good` RPC |
+| `src/game/config/expandedRecipes.ts`, `state/expandedRecipes.ts`, `expandedRecipes.test.ts` | Step L 18 expanded recipes (`minLevel`), Sell Goods prices, Rich Mulch & Super Fertilizer rules/tests |
+| `src/assets/sprites/expandedRecipes.ts` | 17 procedural 16x16 icons (locked 20-color palette) |
 | `src/game/config/farming.ts` | Crops, recipes, animals, timings, wild spots, grass pattern. Tune here |
 | `src/game/state/farm.ts`, `held.ts` | Farming and animal rules (pure); what this device holds |
 | `src/game/engine/animalAI.ts` | Wandering, following, gates. No DOM |

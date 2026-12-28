@@ -113,6 +113,22 @@ export const sfxSplash = sound(() => {
   noise('bandpass', { from: 2200, to: 350, dur: 0.35, gain: 0.35, at: 0.1 })
 })
 
+export const sfxCast = sound(() => {
+  noise('bandpass', { from: 1800, to: 600, dur: 0.16, gain: 0.28 })
+  noise('bandpass', { from: 700, to: 2200, dur: 0.14, gain: 0.32, at: 0.18 })
+})
+
+export const sfxBite = sound(() => {
+  // Crisp double-bubble alert chime (E6 -> A6)
+  tone('triangle', { from: 1318.51, to: 1567.98, dur: 0.09, gain: 0.32 })
+  tone('square', { from: 1760, dur: 0.14, gain: 0.18, at: 0.08 })
+})
+
+export const sfxBlocked = sound(() => {
+  // Soft low thud when a tile has no valid A* path
+  tone('triangle', { from: 120, to: 65, dur: 0.11, gain: 0.4 })
+})
+
 export const sfxCrit = sound(() => {
   // C5 -> E5 -> G5
   ;[523.25, 659.25, 783.99].forEach((freq, i) => {
@@ -131,6 +147,12 @@ export const sfxCoin = sound(() => {
   // B5 -> E6
   tone('square', { from: 987.77, dur: 0.08, gain: 0.18 })
   tone('square', { from: 1318.51, dur: 0.3, gain: 0.18, at: 0.08 })
+})
+
+export const sfxChat = sound(() => {
+  // Soft two-note chime (G5 -> C6) for incoming partner chat messages
+  tone('sine', { from: 783.99, dur: 0.09, gain: 0.11 })
+  tone('sine', { from: 1046.5, dur: 0.14, gain: 0.09, at: 0.07 })
 })
 
 // ---- the retro radio ---------------------------------------------------------

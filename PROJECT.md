@@ -61,3 +61,10 @@ supabase/
     002_world_and_cabin.sql  # Cabin columns, indoor decor table and RPCs; run after 001
     003_resources.sql # Finite resources, planting, rotation; run after 002
     004_farming.sql   # Farming and animals; run after 003
+    005_production_buildings.sql # Step F buildings, queues, buffs, shelters; run after 004
+    006_fishing_rods.sql # Step G fishing rods, bait, pool stock, catches; run after 005
+    007_stations_and_pathfinding.sql # Step H sapling uproot, multi-station upgrades & queues; run after 006
+    008_helpers_and_cooking.sql # Step I extra helpers, perks, 14-dish cooking, sharing & table dishes; run after 007
+    009_chat_and_polish.sql # Step J pixel chat, island_dishes, perk_enabled & station_decor_id FK; run after 008
+    010_tinker_and_workstations.sql # Step K Tinker Raccoon, 6 new workstations, auto_recipe_key & RPCs; run after 009
+    011_expanded_recipes.sql # Step L 18 expanded workstation recipes & sell_good RPC; run after 010

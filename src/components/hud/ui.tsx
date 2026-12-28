@@ -16,6 +16,7 @@ import {
   type ItemId,
 } from '../../game/config/economy.ts'
 import type { Point } from '../../game/config/mapLayout.ts'
+import type { PlaceableBuildingId } from '../../game/state/production.ts'
 import type { Rotation } from '../../game/state/rules.ts'
 
 export function PixelButton({
@@ -64,7 +65,9 @@ export function useNow(ms: number, active = true): number {
 /** What a tap on the island does while the Build tab is arranging things. */
 export type BuildMode =
   | { type: 'place'; item: ItemId; rot?: Rotation }
+  | { type: 'placeBuilding'; item: PlaceableBuildingId; rot?: Rotation }
   | { type: 'move'; from: Point; rot?: Rotation }
+  | { type: 'moveBuilding'; item: PlaceableBuildingId; from: Point; rot?: Rotation }
   | { type: 'plant'; kind: CropKind }
   | { type: 'edit' }
   /** building or moving the 2x2 Island Cabin */
@@ -73,6 +76,8 @@ export type BuildMode =
   | { type: 'moveIndoor'; item: CabinItemId; from: Point; rot?: Rotation }
   | { type: 'editIndoor' }
   | null
+
+export const buildingIcon = (id: PlaceableBuildingId): string => getAtlas().structures[id].url
 
 export const cabinIcon = (id: CabinItemId): string =>
   getAtlas().indoor[id === 'fireplace' ? 'fireplace_0' : id].url

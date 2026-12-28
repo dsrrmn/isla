@@ -14,30 +14,89 @@ import {
   type ToolId,
 } from '../../game/config/economy.ts'
 import { FARM_RECIPES, type FarmRecipeId } from '../../game/config/farming.ts'
-import { canAfford, craftSeconds } from '../../game/state/rules.ts'
+import {
+  BAIT_RECIPE_IDS,
+  BAIT_RECIPES,
+  FISH_SPECIES,
+  FISHING_RODS,
+  rodDef,
+} from '../../game/config/fishing.ts'
+import { MAX_STATION_LEVEL, stationLevelDef } from '../../game/config/stations.ts'
+import {
+  starterUid,
+  stationDurationSeconds,
+  stationKindOf,
+  stationLevelOf,
+  stationQueueOf,
+} from '../../game/state/stations.ts'
+import { postActivity } from '../../game/state/storageAdapter.ts'
+import { canAfford } from '../../game/state/rules.ts'
 import { dispatch, useIslaStore } from '../../game/state/useIslaStore.ts'
 import { CostList, Modal, PixelButton, useNow } from '../hud/ui.tsx'
 
-function Queue({ recipe }: { recipe: RecipeId }) {
+/** Reusable Lv.1..5 station upgrade box. */
+export function StationUpgradeBox({ uid }: { uid: string }) {
   const save = useIslaStore()
-  const queue = save.jobs[recipe]
+  const level = stationLevelOf(save, uid)
+  const cur = stationLevelDef(level)
+  const next = level < MAX_STATION_LEVEL ? stationLevelDef(level + 1) : null
+  const cost = cur.upgradeCost
+  return (
+    <div className="mt-2 border-t-2 border-bark/40 pt-2" data-station-upgrade={uid}>
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <span className="font-bold">Station Level: Lv.{level}</span>
+        <span>
+          {cur.slots} slots | {cur.speed}x speed
+        </span>
+      </div>
+      {next && cost ? (
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <div className="min-w-0 flex-1">
+            <div>
+              Next (Lv.{next.level}): {next.slots} slots, {next.speed}x speed
+            </div>
+            <CostList cost={cost} have={save.inventory} />
+          </div>
+          <PixelButton
+            disabled={!canAfford(save.inventory, cost)}
+            onClick={async () => {
+              if (await dispatch({ type: 'upgradeStationInstance', uid, fromLevel: level })) {
+                const who = save.shared?.players.find((p) => p.id === save.shared?.me)?.name ?? 'Islander'
+                const kind = stationKindOf(save, uid) ?? 'station'
+                postActivity(`${who} upgraded ${kind.replace('_', ' ')} to Lv. ${level + 1}`)
+                sfx.sfxUnlockFog()
+              }
+            }}
+          >
+            Upgrade
+          </PixelButton>
+        </div>
+      ) : (
+        <div className="opacity-80">Max level reached.</div>
+      )}
+    </div>
+  )
+}
+
+function Queue({ uid, recipe }: { uid: string; recipe: RecipeId }) {
+  const save = useIslaStore()
+  const queue = stationQueueOf(save, uid)
   const now = useNow(250, queue.some(Boolean))
   const { input, output } = RECIPES[recipe]
-  const seconds = craftSeconds(recipe, save.repairedPois)
+  const totalMs = stationDurationSeconds(save, uid, recipe) * 1000
 
   return (
     <>
-      {queue.map((endsAt, slot) => {
-        if (endsAt === null) {
+      {queue.map((job, slot) => {
+        if (job === null) {
           return (
             <div key={slot} className="frame frame-slot mb-1.5 flex min-h-11 items-center px-1 text-foam" data-slot="">
               Empty slot
             </div>
           )
         }
-        const left = Math.max(0, endsAt - now)
-        const total = seconds * (save.shared?.together ? 500 : 1000)
-        const progress = Math.max(0, 1 - left / total)
+        const left = Math.max(0, job.endsAt - now)
+        const progress = Math.max(0, Math.min(1, 1 - left / totalMs))
         return (
           <div key={slot} className="mb-1.5 flex min-h-11 items-center gap-2" data-slot={recipe}>
             <CostList cost={output} />
@@ -52,7 +111,7 @@ function Queue({ recipe }: { recipe: RecipeId }) {
               active={left === 0}
               disabled={left > 0}
               onClick={async () => {
-                if (await dispatch({ type: 'claimCraft', recipe, slot })) sfx.sfxCoin()
+                if (await dispatch({ type: 'claimStationJob', uid, slot })) sfx.sfxCoin()
               }}
             >
               {left ? `${Math.ceil(left / 1000)}s` : 'Claim'}
@@ -63,12 +122,13 @@ function Queue({ recipe }: { recipe: RecipeId }) {
       <PixelButton
         data-recipe={recipe}
         disabled={!queue.includes(null) || !canAfford(save.inventory, input)}
-        onClick={() => void dispatch({ type: 'startCraft', recipe })}
+        onClick={() => void dispatch({ type: 'startStationJob', uid, recipe })}
       >
         <CostList cost={input} have={save.inventory} />
         {' to '}
         <CostList cost={output} />
       </PixelButton>
+      <StationUpgradeBox uid={uid} />
     </>
   )
 }
@@ -141,15 +201,116 @@ function FarmGoods() {
   )
 }
 
+/** Step G fishing rod upgrades, bait crafting, and fish selling at the workbench. */
+function FishingGear() {
+  const save = useIslaStore()
+  const { uiIcons } = getAtlas()
+  const tier = save.tools.fishing_rod ?? 0
+  const currentRod = rodDef(tier)
+  const nextRod = rodDef(tier + 1)
+  const ownedFish = FISH_SPECIES.filter((f) => save.inventory[f.key] > 0)
+
+  return (
+    <div className="mt-2 border-t-2 border-bark/40 pt-2">
+      <h3 className="mt-0 mb-1.5 text-xs">Fishing Rod</h3>
+      <div className="mb-2 flex items-center gap-2" data-tool="fishing_rod">
+        <img
+          className="pixelated shrink-0"
+          src={uiIcons[(nextRod ?? currentRod ?? FISHING_RODS[0]).icon].url}
+          width={32}
+          height={32}
+          alt=""
+        />
+        <div className="min-w-0 flex-1">
+          <div className="font-bold">
+            {currentRod ? `${currentRod.name} (Tier ${tier})` : 'No Fishing Rod'}
+          </div>
+          {nextRod ? (
+            <>
+              <div className="opacity-85">
+                Next: {nextRod.name} — {nextRod.perk}
+              </div>
+              <CostList cost={nextRod.cost} have={save.inventory} />
+            </>
+          ) : (
+            <div className="opacity-85">Max tier reached.</div>
+          )}
+        </div>
+        <PixelButton
+          disabled={!nextRod || !canAfford(save.inventory, nextRod.cost)}
+          onClick={async () => {
+            if (await dispatch({ type: 'upgradeRod', fromTier: tier })) sfx.sfxCrit()
+          }}
+        >
+          {nextRod ? (tier === 0 ? 'Craft' : 'Upgrade') : 'Max'}
+        </PixelButton>
+      </div>
+
+      <h3 className="mt-0 mb-1.5 text-xs">Fishing Bait (Bag: {save.inventory.bait})</h3>
+      {BAIT_RECIPE_IDS.map((id) => {
+        const recipe = BAIT_RECIPES[id]
+        return (
+          <div key={id} className="mb-1.5 flex items-center gap-2" data-recipe={id}>
+            <img className="pixelated shrink-0" src={uiIcons.icon_bait.url} width={24} height={24} alt="" />
+            <div className="min-w-0 flex-1">
+              <div className="font-bold">{recipe.name} (+5)</div>
+              <CostList cost={recipe.cost} have={save.inventory} />
+            </div>
+            <PixelButton
+              disabled={!canAfford(save.inventory, recipe.cost)}
+              onClick={async () => {
+                if (await dispatch({ type: 'craftBait', id })) sfx.sfxCoin()
+              }}
+            >
+              Craft
+            </PixelButton>
+          </div>
+        )
+      })}
+
+      {ownedFish.length > 0 && (
+        <div className="mt-2 border-t-2 border-bark/25 pt-1.5">
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <h3 className="m-0 text-xs">Sell Catch</h3>
+            <span className="inline-flex items-center gap-0.5 font-bold">
+              <img className="pixelated" src={uiIcons.icon_coin.url} width={16} height={16} alt="Shell Coins" />
+              {save.inventory.shellCoins}
+            </span>
+          </div>
+          {ownedFish.map((f) => (
+            <div key={f.key} className="mb-1.5 flex items-center gap-2">
+              <img className="pixelated shrink-0" src={uiIcons[f.icon].url} width={24} height={24} alt="" />
+              <div className="min-w-0 flex-1">
+                <div className="font-bold">
+                  {f.name} x{save.inventory[f.key]}
+                </div>
+                <div className="opacity-80">{f.coins} coins each</div>
+              </div>
+              <PixelButton
+                onClick={async () => {
+                  if (await dispatch({ type: 'sellFish', fish: f.key, amount: 1 })) sfx.sfxCoin()
+                }}
+              >
+                +{f.coins}
+              </PixelButton>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function StationModal({ station, onClose }: { station: StationId; onClose: () => void }) {
   const recipe = RECIPE_IDS.find((id) => RECIPES[id].station === station)
   return (
     <Modal title={ITEMS[station].name} onClose={onClose}>
       {recipe ? (
-        <Queue recipe={recipe} />
+        <Queue uid={starterUid(station as 'sawmill' | 'kiln')} recipe={recipe} />
       ) : (
         <>
           <Tools />
+          <FishingGear />
           <FarmGoods />
         </>
       )}
