@@ -3644,8 +3644,8 @@ select $stations$
   "levels": [
     {"level":1,"slots":2,"speed":1,"upgradeCost":{"planks":10,"cutStone":8}},
     {"level":2,"slots":3,"speed":1.25,"upgradeCost":{"planks":20,"cutStone":15}},
-    {"level":3,"slots":4,"speed":1.5,"upgradeCost":{"planks":35,"cutStone":25,"ironOre":6}},
-    {"level":4,"slots":5,"speed":1.85,"upgradeCost":{"planks":55,"cutStone":40,"ironOre":12,"clay":8}},
+    {"level":3,"slots":4,"speed":1.5,"upgradeCost":{"planks":35,"cutStone":25,"ironOre":6,"ironNails":8}},
+    {"level":4,"slots":5,"speed":1.85,"upgradeCost":{"planks":55,"cutStone":40,"ironOre":12,"clay":8,"wovenCloth":6,"glassPane":4,"ironNails":12}},
     {"level":5,"slots":6,"speed":2.25}
   ],
   "extraStations": {
@@ -3956,20 +3956,20 @@ select $cooking$
   "sharedDurationMult": 1.5,
   "sharedNoteMax": 60,
   "dishes": {
-    "tide_skewers": {"category":"Skewers & Mains","cost":{"fish":2,"wood":2},"minutes":15,"effects":[{"kind":"swingSpeed","bonus":0.2}],"coins":45},
-    "garlic_fish": {"category":"Skewers & Mains","cost":{"fishLagoonCarp":1,"milk":1,"wood":1},"minutes":20,"effects":[{"kind":"swingSpeed","bonus":0.3},{"kind":"critWindow","bonus":0.15}],"coins":85},
-    "truffle_pasta": {"category":"Skewers & Mains","cost":{"wheat":2,"milk":1,"truffle":1,"egg":1},"minutes":15,"effects":[{"kind":"manualYield","bonus":1}],"coins":120},
-    "egg_omelette": {"category":"Skewers & Mains","cost":{"egg":2,"milk":1,"carrot":1},"minutes":15,"effects":[{"kind":"moveSpeed","bonus":0.25}],"coins":65},
-    "potato_stew": {"category":"Soups & Stews","cost":{"potato":2,"carrot":1,"milk":1},"minutes":20,"effects":[{"kind":"doubleDrop","bonus":0.25}],"coins":75},
-    "pumpkin_pie": {"category":"Soups & Stews","cost":{"pumpkin":1,"wheat":2,"milk":1,"egg":1},"minutes":25,"effects":[{"kind":"helperSpeed","bonus":0.35}],"coins":105},
-    "berry_broth": {"category":"Soups & Stews","cost":{"berries":3,"carrot":1},"minutes":15,"effects":[{"kind":"growthSpeed","bonus":0.2}],"coins":50},
-    "country_loaf": {"category":"Baked Goods","cost":{"wheat":3,"egg":1},"minutes":15,"effects":[{"kind":"craftSpeed","bonus":0.15}],"coins":60},
-    "berry_tart": {"category":"Baked Goods","cost":{"berries":2,"wheat":2,"egg":1},"minutes":20,"effects":[{"kind":"critYield","bonus":0.2}],"coins":80},
-    "coconut_pie": {"category":"Baked Goods","cost":{"coconuts":2,"wheat":2,"egg":1,"milk":1},"minutes":25,"effects":[{"kind":"cozyBonus","bonus":0.2}],"coins":130},
-    "herb_flatbread": {"category":"Baked Goods","cost":{"wheat":2,"potato":1,"truffle":1},"minutes":20,"effects":[{"kind":"swingSpeed","bonus":0.2},{"kind":"craftSpeed","bonus":0.15}],"coins":95},
-    "melon_cooler": {"category":"Drinks & Sweets","cost":{"melonSlice":2,"berries":2},"minutes":20,"effects":[{"kind":"growthSpeed","bonus":0.25}],"coins":65},
-    "coconut_coffee": {"category":"Drinks & Sweets","cost":{"coconuts":2,"milk":1,"berries":1},"minutes":20,"effects":[{"kind":"helperSpeed","bonus":0.3},{"kind":"craftSpeed","bonus":0.3}],"coins":85},
-    "halo_halo": {"category":"Drinks & Sweets","cost":{"berries":2,"coconuts":2,"milk":1,"melonSlice":2},"minutes":25,"effects":[{"kind":"manualYield","bonus":0.3},{"kind":"critWindow","bonus":0.25}],"coins":150}
+    "tide_skewers": {"category":"Skewers & Mains","cost":{"saltedFish":1,"charcoal":1},"minutes":15,"effects":[{"kind":"swingSpeed","bonus":0.2}],"coins":45},
+    "garlic_fish": {"category":"Skewers & Mains","cost":{"fishLagoonCarp":1,"butter":1,"charcoal":1},"minutes":20,"effects":[{"kind":"swingSpeed","bonus":0.3},{"kind":"critWindow","bonus":0.15}],"coins":85},
+    "truffle_pasta": {"category":"Skewers & Mains","cost":{"flour":2,"butter":1,"truffle":1,"egg":1},"minutes":15,"effects":[{"kind":"manualYield","bonus":1}],"coins":120},
+    "egg_omelette": {"category":"Skewers & Mains","cost":{"egg":2,"agedCheese":1,"pickledCarrots":1},"minutes":15,"effects":[{"kind":"moveSpeed","bonus":0.25}],"coins":65},
+    "potato_stew": {"category":"Soups & Stews","cost":{"potato":2,"pickledCarrots":1,"butter":1},"minutes":20,"effects":[{"kind":"doubleDrop","bonus":0.25}],"coins":75},
+    "pumpkin_pie": {"category":"Soups & Stews","cost":{"pumpkin":1,"flour":2,"butter":1,"egg":1},"minutes":25,"effects":[{"kind":"helperSpeed","bonus":0.35}],"coins":105},
+    "berry_broth": {"category":"Soups & Stews","cost":{"berryJam":1,"pickledCarrots":1},"minutes":15,"effects":[{"kind":"growthSpeed","bonus":0.2}],"coins":50},
+    "country_loaf": {"category":"Baked Goods","cost":{"flour":2,"butter":1,"egg":1},"minutes":15,"effects":[{"kind":"craftSpeed","bonus":0.15}],"coins":60},
+    "berry_tart": {"category":"Baked Goods","cost":{"berryJam":1,"flour":2,"egg":1},"minutes":20,"effects":[{"kind":"critYield","bonus":0.2}],"coins":80},
+    "coconut_pie": {"category":"Baked Goods","cost":{"coconutSyrup":1,"flour":2,"butter":1,"egg":1},"minutes":25,"effects":[{"kind":"cozyBonus","bonus":0.2}],"coins":130},
+    "herb_flatbread": {"category":"Baked Goods","cost":{"flour":2,"potato":1,"truffle":1},"minutes":20,"effects":[{"kind":"swingSpeed","bonus":0.2},{"kind":"craftSpeed","bonus":0.15}],"coins":95},
+    "melon_cooler": {"category":"Drinks & Sweets","cost":{"melonSlice":2,"berryJam":1},"minutes":20,"effects":[{"kind":"growthSpeed","bonus":0.25}],"coins":65},
+    "coconut_coffee": {"category":"Drinks & Sweets","cost":{"coconutSyrup":1,"milk":1,"berryJam":1},"minutes":20,"effects":[{"kind":"helperSpeed","bonus":0.3},{"kind":"craftSpeed","bonus":0.3}],"coins":85},
+    "halo_halo": {"category":"Drinks & Sweets","cost":{"berryJam":1,"coconutSyrup":1,"milk":1,"melonSlice":2},"minutes":25,"effects":[{"kind":"manualYield","bonus":0.3},{"kind":"critWindow","bonus":0.25}],"coins":150}
   }
 }
 $cooking$::jsonb
@@ -4711,8 +4711,8 @@ select $workstations$
   },
   "gourmetDishes": {
     "cheesy_potatoes": {"cost":{"potato":3,"agedCheese":1,"butter":1},"minutes":25,"coins":125},
-    "garlic_butter_bread": {"cost":{"wheat":3,"butter":1,"egg":1},"minutes":25,"coins":110},
-    "truffle_cheese_tart": {"cost":{"wheat":2,"truffle":1,"agedCheese":1,"butter":1},"minutes":25,"coins":160},
+    "garlic_butter_bread": {"cost":{"flour":2,"butter":1,"egg":1},"minutes":25,"coins":110},
+    "truffle_cheese_tart": {"cost":{"flour":2,"truffle":1,"agedCheese":1,"butter":1},"minutes":25,"coins":160},
     "creamy_fish_chowder": {"cost":{"fishLagoonCarp":2,"potato":2,"milk":1,"butter":1},"minutes":25,"coins":155}
   }
 }
@@ -5290,6 +5290,19 @@ begin
 end $$;
 
 -- Permanently remove any non-water land resource node (including regeneratable nodes)
+create or replace function public.isla_node_kind(p_island uuid, p_x int, p_y int) returns text
+language sql stable security definer set search_path = public as $$
+  select case
+    when i.planted ? k.key then i.planted->k.key->>'kind'
+    when not (isla_resource_config()->'fish' ? k.letter) and i.depleted ? k.key then null
+    else nullif(k.letter, '.') end
+  from islands i,
+    lateral (select p_x || ',' || p_y as key,
+                    substr(isla_config()->'objects'->>p_y, p_x + 1, 1) as letter) k
+  where i.id = p_island
+$$;
+revoke execute on function public.isla_node_kind(uuid, int, int) from public, anon, authenticated;
+
 create or replace function public.clear_node(p_x int, p_y int) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare

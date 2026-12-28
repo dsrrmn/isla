@@ -134,10 +134,10 @@ export function CookingModal({
                   >
                     +{Math.round(dish.coins * (star ? STAR_COIN_MULT : 1))}
                   </PixelButton>
-                  {tables.length > 0 && (
+                  {tables.map((t, i) => (
                     <PixelButton
+                      key={`${t.x},${t.y}`}
                       onClick={async () => {
-                        const t = tables[0]
                         if (
                           await dispatch({
                             type: 'serveTableDish',
@@ -150,9 +150,9 @@ export function CookingModal({
                         }
                       }}
                     >
-                      Serve Table
+                      {tables.length > 1 ? `Table ${i + 1}` : 'Serve Table'}
                     </PixelButton>
-                  )}
+                  ))}
                 </div>
                 {sharing && sharing.dishId === dish.id && sharing.star === star && (
                   <form

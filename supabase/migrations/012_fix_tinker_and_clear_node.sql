@@ -348,6 +348,19 @@ begin
 end $$;
 
 -- Permanently remove any non-water land resource node (including regeneratable nodes)
+create or replace function public.isla_node_kind(p_island uuid, p_x int, p_y int) returns text
+language sql stable security definer set search_path = public as $$
+  select case
+    when i.planted ? k.key then i.planted->k.key->>'kind'
+    when not (isla_resource_config()->'fish' ? k.letter) and i.depleted ? k.key then null
+    else nullif(k.letter, '.') end
+  from islands i,
+    lateral (select p_x || ',' || p_y as key,
+                    substr(isla_config()->'objects'->>p_y, p_x + 1, 1) as letter) k
+  where i.id = p_island
+$$;
+revoke execute on function public.isla_node_kind(uuid, int, int) from public, anon, authenticated;
+
 create or replace function public.clear_node(p_x int, p_y int) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare

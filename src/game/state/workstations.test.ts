@@ -19,6 +19,7 @@ const stocked = (): SaveData => {
   s.inventory.egg = 20
   s.inventory.truffle = 20
   s.inventory.fishLagoonCarp = 10
+  s.inventory.flour = 20
   return s
 }
 

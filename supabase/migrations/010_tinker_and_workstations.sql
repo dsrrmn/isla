@@ -42,8 +42,8 @@ select $workstations$
   },
   "gourmetDishes": {
     "cheesy_potatoes": {"cost":{"potato":3,"agedCheese":1,"butter":1},"minutes":25,"coins":125},
-    "garlic_butter_bread": {"cost":{"wheat":3,"butter":1,"egg":1},"minutes":25,"coins":110},
-    "truffle_cheese_tart": {"cost":{"wheat":2,"truffle":1,"agedCheese":1,"butter":1},"minutes":25,"coins":160},
+    "garlic_butter_bread": {"cost":{"flour":2,"butter":1,"egg":1},"minutes":25,"coins":110},
+    "truffle_cheese_tart": {"cost":{"flour":2,"truffle":1,"agedCheese":1,"butter":1},"minutes":25,"coins":160},
     "creamy_fish_chowder": {"cost":{"fishLagoonCarp":2,"potato":2,"milk":1,"butter":1},"minutes":25,"coins":155}
   }
 }

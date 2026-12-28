@@ -266,9 +266,10 @@ export class World {
     this.fry = progress.inventory?.fishFry ?? 0
     this.cabin = progress.cabin ?? null
     this.furniture = progress.cabinDecor ?? []
+    const seats = new Set(['dining_chair', 'cozy_couch', 'wood_bench'])
     this.roomBlocked = new Set(
       this.furniture.flatMap(({ id, x, y, rot }) =>
-        CABIN_ITEMS[id].layer === 'floor' ? footprint(id, x, y, rot).map((t) => tileKey(t.x, t.y)) : [],
+        CABIN_ITEMS[id].layer === 'floor' && !seats.has(id) ? footprint(id, x, y, rot).map((t) => tileKey(t.x, t.y)) : [],
       ),
     )
     this.looted = new Set(progress.lootedPois)
@@ -297,7 +298,7 @@ export class World {
     this.buffs = progress.buffs ?? {}
     this.blocked = new Set(
       [...this.stations, ...(progress.placedDecor ?? [])]
-        .filter((item) => !ITEMS[item.id].walkable)
+        .filter((item) => !ITEMS[item.id].walkable && !seats.has(item.id))
         .map((item) => tileKey(item.x, item.y)),
     )
     for (const b of this.buildings) {

@@ -11,8 +11,8 @@ select $stations$
   "levels": [
     {"level":1,"slots":2,"speed":1,"upgradeCost":{"planks":10,"cutStone":8}},
     {"level":2,"slots":3,"speed":1.25,"upgradeCost":{"planks":20,"cutStone":15}},
-    {"level":3,"slots":4,"speed":1.5,"upgradeCost":{"planks":35,"cutStone":25,"ironOre":6}},
-    {"level":4,"slots":5,"speed":1.85,"upgradeCost":{"planks":55,"cutStone":40,"ironOre":12,"clay":8}},
+    {"level":3,"slots":4,"speed":1.5,"upgradeCost":{"planks":35,"cutStone":25,"ironOre":6,"ironNails":8}},
+    {"level":4,"slots":5,"speed":1.85,"upgradeCost":{"planks":55,"cutStone":40,"ironOre":12,"clay":8,"wovenCloth":6,"glassPane":4,"ironNails":12}},
     {"level":5,"slots":6,"speed":2.25}
   ],
   "extraStations": {

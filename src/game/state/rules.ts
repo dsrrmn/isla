@@ -226,7 +226,8 @@ export type Action =
   | ExpandedAction
   | { type: 'gather'; batch: Cost }
   /** a finite node was emptied */
-  | { type: 'breakNode' | 'restock' | 'removeNode'; x: number; y: number }
+  | { type: 'breakNode' | 'removeNode'; x: number; y: number }
+  | { type: 'restock'; x: number; y: number; fry?: 'fishFry' | 'lagoonFry' | 'goldenFry' }
   | { type: 'plant'; kind: CropKind; x: number; y: number }
   | { type: 'avatar'; avatar: AvatarLook }
   | { type: 'unlockPlot'; plot: string }
@@ -704,11 +705,15 @@ export function applyAction(save: SaveData, action: Action, now: number): SaveDa
     case 'restock': {
       const key = tileKey(action.x, action.y)
       if (!save.depleted.includes(key) || !fishSpot(save, action.x, action.y)) return null
-      const paid = spend(save, { fishFry: 1 })
+      const fry = action.fry ?? 'fishFry'
+      const paid = spend(save, { [fry]: 1 })
       if (!paid) return null
       const poolStock = { ...(paid.poolStock ?? {}) }
-      delete poolStock[key]
-      return { ...paid, depleted: paid.depleted.filter((k) => k !== key), poolStock }
+      if (fry === 'lagoonFry') poolStock[key] = 8
+      else if (fry === 'goldenFry') poolStock[key] = 10
+      else delete poolStock[key]
+      const inventory = fry === 'goldenFry' ? addResources(paid.inventory, { fishGoldenKoi: 1 }) : paid.inventory
+      return { ...paid, inventory, depleted: paid.depleted.filter((k) => k !== key), poolStock }
     }
     case 'plant': {
       const { kind, x, y } = action

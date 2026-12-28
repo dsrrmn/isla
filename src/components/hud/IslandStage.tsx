@@ -222,6 +222,7 @@ export function IslandStage({
   const [building, setBuilding] = useState<{ id: PlaceableBuildingId; uid: string; x: number; y: number } | null>(null)
   const [cookingLevel, setCookingLevel] = useState<number | null>(null)
   const [sapling, setSapling] = useState<{ x: number; y: number; kind: 'palm' | 'bamboo' } | null>(null)
+  const [restockSpot, setRestockSpot] = useState<{ x: number; y: number } | null>(null)
   const [picked, setPicked] = useState<Point | null>(null)
   const [useBait, setUseBait] = useState(false)
   const useBaitRef = useRef(useBait)
@@ -439,7 +440,12 @@ export function IslandStage({
         } else if (event.target === 'chest') void reward(engine, { type: 'collect' })
         else if (event.target.startsWith('restock:')) {
           const [x, y] = event.target.slice(8).split(',').map(Number)
-          void dispatch({ type: 'restock', x, y }).then((ok) => ok && sfx.sfxSplash())
+          const inv = getIslaState().inventory
+          if (inv.lagoonFry > 0 || inv.goldenFry > 0) {
+            setRestockSpot({ x, y })
+          } else {
+            void dispatch({ type: 'restock', x, y, fry: 'fishFry' }).then((ok) => ok && sfx.sfxSplash())
+          }
         }
         else if (event.target === 'sign') setSignOpen(true)
         else if (event.target === 'stove') setCookingLevel(1)
@@ -468,6 +474,23 @@ export function IslandStage({
         if ((cur.extraHelpers?.tinker_raccoon ?? 0) > 0 && cur.helperPerks?.tinkerAuto !== false) {
           void dispatch({ type: 'runTinkerCycle' })
         }
+      },
+      onTimberArrive() {
+        const cur = getIslaState()
+        if (!cur.helpers.timber.level || cur.helperPerks?.timberReplant === false) return
+        const kind: 'palm' | 'bamboo' | null =
+          cur.inventory.sapling > 0 ? 'palm' : cur.inventory.bambooShoot > 0 ? 'bamboo' : null
+        if (!kind) return
+        const treeKey = cur.depleted.find((k) => {
+          const [tx, ty] = k.split(',').map(Number)
+          const n = tileAt(tx, ty)?.node
+          return (n === 'palm' || n === 'pine' || n === 'bamboo') && canPlant(cur, tx, ty)
+        })
+        if (!treeKey) return
+        const [rx, ry] = treeKey.split(',').map(Number)
+        void dispatch({ type: 'plant', kind, x: rx, y: ry }).then((ok) => {
+          if (ok) engineRef.current?.sparkle({ x: rx, y: ry })
+        })
       },
       onFishing(ev: FishingEvent) {
         if (ev.type === 'bite') {
@@ -785,6 +808,38 @@ export function IslandStage({
       )}
       {blueprint && <BlueprintModal item={blueprint} onClose={() => setBlueprint(null)} />}
       {station && <StationModal station={station} onClose={() => setStation(null)} />}
+      {restockSpot && (
+        <div
+          className="frame frame-panel absolute bottom-16 left-1/2 z-20 flex -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 px-2 py-1.5 text-xs text-ink"
+          role="dialog"
+          aria-label="Restock fishing spot"
+        >
+          <span className="font-bold">Restock:</span>
+          {(['fishFry', 'lagoonFry', 'goldenFry'] as const).map((fry) => {
+            const count = save.inventory[fry]
+            const meta = RESOURCES.find((r) => r.key === fry)!
+            const label = fry === 'fishFry' ? 'Fish Fry' : fry === 'lagoonFry' ? 'Lagoon Fry' : 'Golden Fry'
+            return (
+              <PixelButton
+                key={fry}
+                disabled={count < 1}
+                className="flex items-center gap-1"
+                onClick={async () => {
+                  if (await dispatch({ type: 'restock', x: restockSpot.x, y: restockSpot.y, fry })) {
+                    sfx.sfxSplash()
+                    engineRef.current?.sparkle(restockSpot)
+                  }
+                  setRestockSpot(null)
+                }}
+              >
+                <img className="pixelated" src={getAtlas().uiIcons[meta.icon].url} width={16} height={16} alt="" />
+                {label} ({count})
+              </PixelButton>
+            )
+          })}
+          <PixelButton onClick={() => setRestockSpot(null)}>Cancel</PixelButton>
+        </div>
+      )}
       {sapling && (
         <div
           className="frame frame-panel absolute bottom-16 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 px-2 py-1 text-xs text-ink"

@@ -110,6 +110,8 @@ export interface EngineOptions {
   onFishing?: (event: FishingEvent) => void
   /** fired when Tinker Raccoon arrives beside a station to auto-collect / auto-queue */
   onTinkerArrive?: () => void
+  /** fired when Timber Spirit arrives to work (used for auto-replanting saplings/shoots) */
+  onTimberArrive?: () => void
   /** a finished tap that the UI may care about; null dismisses popovers */
   onTap: (target: TapTarget) => void
 }
@@ -231,7 +233,7 @@ interface Popup {
 }
 
 export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) {
-  const { atlas, getState, onEvent, onFishing, onTinkerArrive, onTap } = options
+  const { atlas, getState, onEvent, onFishing, onTinkerArrive, onTimberArrive, onTap } = options
   const context = canvas.getContext('2d')
   if (!context) throw new Error('2D canvas is not available')
   const ctx: CanvasRenderingContext2D = context
@@ -1884,6 +1886,9 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
       const node = stepHelper(helper, dt, world)
       if (helper.id === 'tinker_raccoon' && helper.justArrived) {
         onTinkerArrive?.()
+      }
+      if (helper.id === 'timber' && helper.justArrived) {
+        onTimberArrive?.()
       }
       if (node) {
         node.hitAge = FLASH_TIME // shakes without the white flash

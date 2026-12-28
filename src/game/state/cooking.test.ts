@@ -26,6 +26,14 @@ const stocked = (): SaveData => {
   s.inventory.berries = 20
   s.inventory.coconuts = 20
   s.inventory.melonSlice = 20
+  s.inventory.saltedFish = 20
+  s.inventory.charcoal = 20
+  s.inventory.flour = 20
+  s.inventory.butter = 20
+  s.inventory.agedCheese = 20
+  s.inventory.pickledCarrots = 20
+  s.inventory.berryJam = 20
+  s.inventory.coconutSyrup = 20
   return s
 }
 
