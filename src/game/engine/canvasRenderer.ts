@@ -1896,14 +1896,14 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
     })
     for (const helper of helpers) {
       const node = stepHelper(helper, dt, world)
-      if (helper.id === 'tinker_raccoon' && helper.justArrived) {
-        onTinkerArrive?.()
-      }
-      if (helper.id === 'timber' && helper.justArrived) {
-        onTimberArrive?.(helper.node ? { x: helper.node.x, y: helper.node.y } : { x: Math.round(helper.x), y: Math.round(helper.y) })
-      }
-      if (helper.id === 'sprout_frog' && helper.justArrived) {
-        onFrogArrive?.()
+      if (helper.justArrived) {
+        const target = helper.node ?? helper.spot
+        const adj = !!target && Math.abs(Math.round(helper.x) - target.x) + Math.abs(Math.round(helper.y) - target.y) === 1
+        if (adj) {
+          if (helper.id === 'tinker_raccoon') onTinkerArrive?.()
+          else if (helper.id === 'timber') onTimberArrive?.({ x: target.x, y: target.y })
+          else if (helper.id === 'sprout_frog') onFrogArrive?.()
+        }
       }
       if (node) {
         node.hitAge = FLASH_TIME // shakes without the white flash

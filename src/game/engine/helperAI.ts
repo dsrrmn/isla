@@ -87,11 +87,24 @@ export function stepHelper(
   // read every time: the chest can be moved at any moment
   const { chest } = world
   if (helper.mode === 'out') {
+    const target = helper.node ?? helper.spot
+    if (!target || !beside(target)(helper)) {
+      const retry = target && world.route(helper, beside(target))
+      if (retry && retry.length) {
+        helper.path = retry
+        return null
+      }
+      helper.node = null
+      helper.spot = null
+      helper.mode = 'rest'
+      helper.timer = REST_TIME
+      return null
+    }
     helper.mode = 'work'
     helper.justArrived = true
     helper.timer = WORK_TIME
-    if (helper.node && helper.node.x !== helper.x) {
-      helper.facing = helper.node.x > helper.x ? 1 : -1
+    if (target.x !== helper.x) {
+      helper.facing = target.x > helper.x ? 1 : -1
     }
     return null
   }
