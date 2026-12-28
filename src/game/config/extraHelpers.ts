@@ -33,7 +33,7 @@ export const EXTRA_HELPERS = {
   tinker_raccoon: {
     name: 'Tinker Raccoon',
     role: 'Station Manager',
-    perkLabel: 'Auto-collects finished crafts, queues pinned recipes & speeds stations (+10-30%).',
+    perkLabel: 'Auto-collects, queues pinned recipes (2 at Lv.3, 3 at Lv.5) & speeds stations.',
     rates: [10, 15, 20, 25, 30],
     hire: { planks: 25, cutStone: 20, wood: 30 } as Cost,
     upgrade: (level: number): Cost => ({ planks: 10 * level, cutStone: 8 * level }),

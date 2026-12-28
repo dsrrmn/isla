@@ -91,6 +91,18 @@ export function isCrabBoosted(save: SaveData, uid: string): boolean {
   return Math.max(Math.abs(pos.x - chest.x), Math.abs(pos.y - chest.y)) <= CRAB_BOOST_RANGE
 }
 
+/** How many Auto-Queue recipes Tinker Raccoon can pin per station (Lv.1-2: 1, Lv.3-4: 2, Lv.5: 3). */
+export const tinkerPinLimit = (level: number): number => (level >= 5 ? 3 : level >= 3 ? 2 : 1)
+
+export const parseAutoPins = (raw?: string | null): string[] =>
+  (raw ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+
+export const serializeAutoPins = (pins: string[]): string | null =>
+  pins.length ? pins.join(',') : null
+
 /** Tinker Raccoon passive crafting speed multiplier (1.0 when not hired or perk OFF). */
 export function tinkerSpeedMult(save: SaveData): number {
   const lvl = save.extraHelpers?.tinker_raccoon ?? 0
@@ -199,10 +211,13 @@ export function applyStationOrUproot(
     case 'setAutoRecipe': {
       const station = stationKindOf(save, action.uid)
       if (!station) return null
-      if (action.recipe !== null && !recipeFor(station, action.recipe)) return null
+      const limit = tinkerPinLimit(save.extraHelpers?.tinker_raccoon ?? 0)
+      const pins = parseAutoPins(action.recipe)
+      const valid = pins.filter((k, i) => pins.indexOf(k) === i && !!recipeFor(station, k)).slice(0, limit)
       const next = { ...(save.autoRecipes ?? {}) }
-      if (action.recipe === null) delete next[action.uid]
-      else next[action.uid] = action.recipe
+      const joined = serializeAutoPins(valid)
+      if (!joined) delete next[action.uid]
+      else next[action.uid] = joined
       return { ...save, autoRecipes: next }
     }
     case 'runTinkerCycle': {
@@ -229,17 +244,28 @@ export function applyStationOrUproot(
           }
         }
       }
-      // 2. Auto-queue pinned recipes into open slots when materials exist
+      // 2. Auto-queue pinned recipes round-robin into open slots when materials exist
+      const limit = tinkerPinLimit(lvl)
       for (const uid of uids) {
-        const pinned = cur.autoRecipes?.[uid]
-        if (!pinned) continue
+        const pins = parseAutoPins(cur.autoRecipes?.[uid]).slice(0, limit)
+        if (!pins.length) continue
         const q = stationQueueOf(cur, uid)
+        let pinIdx = 0
         for (const slot of q) {
           if (slot !== null) continue
-          const next = applyStationOrUproot(cur, { type: 'startStationJob', uid, recipe: pinned }, now)
-          if (!next) break
-          cur = next
-          changed = true
+          let queued = false
+          for (let tries = 0; tries < pins.length; tries++) {
+            const key = pins[(pinIdx + tries) % pins.length]
+            const next = applyStationOrUproot(cur, { type: 'startStationJob', uid, recipe: key }, now)
+            if (next) {
+              cur = next
+              changed = true
+              queued = true
+              pinIdx = (pinIdx + tries + 1) % pins.length
+              break
+            }
+          }
+          if (!queued) break
         }
       }
       return changed ? cur : null

@@ -4949,6 +4949,96 @@ grant execute on function public.sell_good(text, int) to authenticated;
 alter table public.islands alter column map_version set default 14;
 update public.islands set map_version = 14 where map_version = 13;
 
+-- Updated isla_state so decor rows include auto_recipe_key for the Auto-Queue UI
+create or replace function public.isla_state(p_island uuid) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'now', isla_ms(now()),
+    'me', auth.uid(),
+    'together', isla_together(i.id),
+    'island', jsonb_build_object(
+      'id', i.id,
+      'player1_id', i.player1_id,
+      'player2_id', i.player2_id,
+      'resources', i.resources,
+      'map_version', i.map_version,
+      'unlocked_plots', i.unlocked_plots,
+      'tools', i.tools,
+      'landmarks', i.landmarks,
+      'signboard_note', i.signboard_note,
+      'signboard_author', i.signboard_author,
+      'signboard_updated_at', isla_ms(i.signboard_updated_at),
+      'looted_pois', i.looted_pois,
+      'repaired_pois', i.repaired_pois,
+      'unlocked_blueprints', i.unlocked_blueprints,
+      'cabin_built', i.cabin_built,
+      'cabin_x', i.cabin_x,
+      'cabin_y', i.cabin_y,
+      'depleted', i.depleted,
+      'planted', i.planted,
+      'pool_stock', i.pool_stock,
+      'farmland', i.farmland,
+      'crops', i.crops,
+      'animals', i.animals,
+      'production_storage', i.production_storage,
+      'buffs', i.buffs,
+      'extra_helpers', i.extra_helpers,
+      'helper_perks', i.helper_perks,
+      'cooking_mastery', i.cooking_mastery,
+      'pantry', i.pantry,
+      'shared_plate', i.shared_plate,
+      'food_buffs', i.food_buffs,
+      'table_dishes', i.table_dishes,
+      'last_shared_meal_day', i.last_shared_meal_day,
+      'coop_event', i.coop_event,
+      'next_event_at', isla_ms(greatest(i.together_since, i.last_event_at) + interval '4 minutes'),
+      'allow_dev_events', i.allow_dev_events),
+    'helpers', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'helper_type', h.helper_type, 'tier', h.tier, 'banked', h.banked,
+        'perk_enabled', h.perk_enabled, 'last_collected_at', isla_ms(h.last_collected_at)))
+      from island_helpers h where h.island_id = i.id), '[]'),
+    'queue', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'station_type', q.station_type, 'station_id', q.station_id, 'recipe_key', q.recipe_key,
+        'slot', q.slot, 'completes_at', isla_ms(q.completes_at)))
+      from island_crafting_queue q where q.island_id = i.id), '[]'),
+    'decor', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'item_key', d.item_key, 'category', d.category, 'grid_x', d.grid_x,
+        'grid_y', d.grid_y, 'rot', d.rot, 'protected', d.protected,
+        'uid', d.uid, 'level', d.level, 'auto_recipe_key', d.auto_recipe_key)
+        order by d.placed_at, d.id)
+      from island_decor d where d.island_id = i.id), '[]'),
+    'cabin_decor', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'item_key', d.item_key, 'category', d.category, 'grid_x', d.grid_x, 'grid_y', d.grid_y, 'rot', d.rot)
+        order by d.placed_at, d.id)
+      from island_cabin_decor d where d.island_id = i.id), '[]'),
+    'chat', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', c.id,
+        'sender_id', c.sender_id,
+        'sender_name', c.sender_name,
+        'message', c.message,
+        'is_system', c.is_system,
+        'created_at', isla_ms(c.created_at))
+        order by c.created_at asc)
+      from (
+        select * from island_chat_messages
+        where island_id = i.id
+        order by created_at desc
+        limit 60
+      ) c), '[]'),
+    'profiles', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', p.id, 'display_name', p.display_name, 'avatar_config', p.avatar_config, 'stats', p.stats))
+      from player_profiles p where p.id in (i.player1_id, i.player2_id)), '[]')
+  )
+  from islands i where i.id = p_island
+$$;
+revoke execute on function public.isla_state(uuid) from public, anon, authenticated;
+
 -- Fix hire_or_upgrade_extra_helper so tinker_raccoon can be hired & upgraded online
 create or replace function public.hire_or_upgrade_extra_helper(p_id text, p_from_level int) returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -5005,6 +5095,108 @@ begin
   select * into d from island_decor where island_id = v_island.id and uid = p_uid;
   if d.id is null then raise exception 'NOT_ALLOWED'; end if;
   update island_decor set auto_recipe_key = nullif(btrim(coalesce(p_recipe_key, '')), '') where id = d.id;
+  update islands set updated_at = now() where id = v_island.id;
+  return isla_state(v_island.id);
+end $$;
+
+-- Multi-pin aware Tinker Raccoon cycle (Lv.1-2: 1 pin, Lv.3-4: 2 pins, Lv.5: 3 pins)
+create or replace function public.run_tinker_raccoon_cycle()
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_island islands := isla_lock_island();
+  v_lvl int := coalesce((v_island.extra_helpers->>'tinker_raccoon')::int, 0);
+  v_on boolean := coalesce((v_island.helper_perks->>'tinkerAuto')::boolean, true);
+  v_wc jsonb := isla_workstation_config();
+  v_ec jsonb := isla_expanded_recipes_config();
+  v_speed double precision;
+  v_limit int;
+  q record;
+  d record;
+  v_pins text[];
+  v_pin_key text;
+  v_idx int;
+  v_tries int;
+  v_queued boolean;
+  v_recipe jsonb;
+  v_gain jsonb;
+  v_slots int;
+  v_free int;
+  v_secs double precision;
+begin
+  if v_lvl < 1 or not v_on then
+    return isla_state(v_island.id);
+  end if;
+  v_speed := 1 + (v_wc->'tinker'->'speedBonus'->>(least(v_lvl, 5) - 1))::float;
+  v_limit := case when v_lvl >= 5 then 3 when v_lvl >= 3 then 2 else 1 end;
+
+  -- 1. Auto-collect completed craft slots across all stations
+  for q in
+    delete from island_crafting_queue
+     where island_id = v_island.id and completes_at <= now()
+     returning recipe_key
+  loop
+    v_recipe := coalesce(
+      isla_config()->'recipes'->q.recipe_key,
+      isla_production_config()->'recipes'->q.recipe_key,
+      v_wc->'recipes'->q.recipe_key,
+      v_ec->'recipes'->q.recipe_key
+    );
+    if v_recipe is not null then
+      v_gain := v_recipe->'output';
+      update islands set resources = isla_add(resources, v_gain, 1) where id = v_island.id;
+    end if;
+  end loop;
+
+  -- 2. Auto-queue pinned recipes round-robin into open slots when materials exist
+  for d in
+    select * from island_decor
+     where island_id = v_island.id and auto_recipe_key is not null and uid is not null
+  loop
+    v_pins := array(
+      select btrim(p) from unnest(string_to_array(d.auto_recipe_key, ',')) p
+       where btrim(p) <> ''
+       limit v_limit
+    );
+    if coalesce(array_length(v_pins, 1), 0) = 0 then continue; end if;
+    v_slots := (isla_station_config()->'levels'->(d.level - 1)->>'slots')::int;
+    v_idx := 1;
+    for v_free in
+      select s from generate_series(0, v_slots - 1) s
+       where not exists (
+         select 1 from island_crafting_queue
+          where island_id = v_island.id and coalesce(station_id, station_type) = d.uid and slot = s)
+       order by s
+    loop
+      v_queued := false;
+      for v_tries in 0..(array_length(v_pins, 1) - 1) loop
+        v_pin_key := v_pins[((v_idx - 1 + v_tries) % array_length(v_pins, 1)) + 1];
+        v_recipe := coalesce(
+          isla_config()->'recipes'->v_pin_key,
+          isla_production_config()->'recipes'->v_pin_key,
+          v_wc->'recipes'->v_pin_key,
+          v_ec->'recipes'->v_pin_key
+        );
+        if v_recipe is null then continue; end if;
+        if (v_recipe->>'minLevel') is not null and d.level < (v_recipe->>'minLevel')::int then continue; end if;
+        begin
+          perform isla_pay(v_island.id, v_recipe->'input');
+        exception when others then
+          continue;
+        end;
+        v_secs := (v_recipe->>'seconds')::float
+          / (isla_station_config()->'levels'->(d.level - 1)->>'speed')::float
+          / v_speed
+          / case when isla_together(v_island.id) then 2 else 1 end;
+        insert into island_crafting_queue (island_id, station_type, station_id, recipe_key, slot, completes_at)
+          values (v_island.id, coalesce(v_recipe->>'station', d.item_key), d.uid, v_pin_key, v_free, now() + make_interval(secs => v_secs));
+        v_idx := ((v_idx - 1 + v_tries + 1) % array_length(v_pins, 1)) + 1;
+        v_queued := true;
+        exit;
+      end loop;
+      exit when not v_queued;
+    end loop;
+  end loop;
+
   update islands set updated_at = now() where id = v_island.id;
   return isla_state(v_island.id);
 end $$;

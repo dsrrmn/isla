@@ -147,6 +147,7 @@ interface ServerState {
     rot?: Rotation
     uid?: string | null
     level?: number
+    auto_recipe_key?: string | null
   }[]
   cabin_decor?: { item_key: Furnished['id']; grid_x: number; grid_y: number; rot?: Rotation }[]
   chat?: {
@@ -272,8 +273,10 @@ function toSave(state: ServerState): SaveData {
       ...(d.rot && { rot: d.rot }),
     }))
   save.stationLevels = {}
+  save.autoRecipes = {}
   for (const d of state.decor) {
     if (d.uid && d.level) save.stationLevels[d.uid] = d.level
+    if (d.uid && d.auto_recipe_key) save.autoRecipes[d.uid] = d.auto_recipe_key
   }
   save.stationJobs = {}
   for (const q of state.queue) {

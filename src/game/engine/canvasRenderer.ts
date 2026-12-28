@@ -325,11 +325,6 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
 
   /** Integer device pixels per logical pixel, but never so large that 5 tiles do not fit. */
   function scaleFor(level: number, dpr: number): number {
-    if (inside()) {
-      // fit the floor and the north wall; the side walls may be trimmed on a narrow phone
-      const fit = Math.floor(Math.min(canvas.width / (ROOM_W * TILE), canvas.height / SHELL.height))
-      return Math.max(1, fit + level - 3)
-    }
     const short = Math.min(canvas.width, canvas.height)
     return Math.max(1, Math.min(Math.round(level * dpr), Math.floor(short / (5 * TILE))))
   }

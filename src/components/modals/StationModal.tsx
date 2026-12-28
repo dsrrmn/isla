@@ -25,11 +25,14 @@ import {
 import { MAX_STATION_LEVEL, stationLevelDef } from '../../game/config/stations.ts'
 import { EXPANDED_RECIPE_IDS, EXPANDED_RECIPES } from '../../game/config/expandedRecipes.ts'
 import {
+  parseAutoPins,
+  serializeAutoPins,
   starterUid,
   stationDurationSeconds,
   stationKindOf,
   stationLevelOf,
   stationQueueOf,
+  tinkerPinLimit,
 } from '../../game/state/stations.ts'
 import { postActivity } from '../../game/state/storageAdapter.ts'
 import { canAfford } from '../../game/state/rules.ts'
@@ -86,7 +89,7 @@ export interface AutoRecipeOption {
   output: Partial<Record<Resource, number>>
 }
 
-/** Themed pixel-art Auto-Queue Recipe picker with output item sprites (replaces plain <select>). */
+/** Themed pixel-art Auto-Queue Recipe picker supporting 1/2/3 pins (Tinker Raccoon Lv.1-2 / 3-4 / 5). */
 export function AutoRecipePicker({
   uid,
   options,
@@ -97,8 +100,11 @@ export function AutoRecipePicker({
   const save = useIslaStore()
   const { uiIcons } = getAtlas()
   const [open, setOpen] = useState(false)
-  const pinned = save.autoRecipes?.[uid] ?? ''
-  const selected = options.find((o) => o.id === pinned)
+  const limit = tinkerPinLimit(save.extraHelpers?.tinker_raccoon ?? 0)
+  const pinnedIds = parseAutoPins(save.autoRecipes?.[uid])
+  const pinnedOpts = pinnedIds
+    .map((id) => options.find((o) => o.id === id))
+    .filter((o): o is AutoRecipeOption => !!o)
 
   const iconFor = (opt?: AutoRecipeOption) => {
     if (!opt) return null
@@ -107,44 +113,79 @@ export function AutoRecipePicker({
     return icon ? uiIcons[icon].url : null
   }
 
-  const pick = (recipe: string | null) => {
-    setOpen(false)
-    void dispatch({ type: 'setAutoRecipe', uid, recipe })
+  const toggle = (id: string) => {
+    let next: string[]
+    if (pinnedIds.includes(id)) {
+      next = pinnedIds.filter((k) => k !== id)
+    } else if (limit === 1) {
+      next = [id]
+      setOpen(false)
+    } else if (pinnedIds.length < limit) {
+      next = [...pinnedIds, id]
+    } else {
+      next = [...pinnedIds.slice(1), id]
+    }
+    void dispatch({ type: 'setAutoRecipe', uid, recipe: serializeAutoPins(next) })
   }
 
-  const selectedIcon = iconFor(selected)
+  const clearAll = () => {
+    setOpen(false)
+    void dispatch({ type: 'setAutoRecipe', uid, recipe: null })
+  }
 
   return (
     <div className="my-2 border-t-2 border-bark/30 pt-2" data-auto-recipe={uid}>
-      <div className="mb-1 text-[11px] font-bold">Auto-Queue (Tinker Raccoon)</div>
+      <div className="mb-1 flex items-center justify-between text-[11px] font-bold">
+        <span>Auto-Queue (Tinker Raccoon)</span>
+        <span className="opacity-80">
+          {pinnedOpts.length}/{limit} pinned
+        </span>
+      </div>
       <button
         type="button"
-        className={`frame ${selected ? 'frame-active' : 'frame-button'} flex min-h-11 w-full cursor-pointer items-center gap-2 px-2 text-left text-xs text-ink`}
+        className={`frame ${pinnedOpts.length ? 'frame-active' : 'frame-button'} flex min-h-11 w-full cursor-pointer items-center gap-1.5 px-2 py-1 text-left text-xs text-ink`}
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
-        {selectedIcon && <img className="pixelated shrink-0" src={selectedIcon} width={22} height={22} alt="" />}
-        <span className="min-w-0 flex-1 truncate">{selected ? selected.label : 'None (Off)'}</span>
+        {pinnedOpts.length === 0 ? (
+          <span className="min-w-0 flex-1">None (Off)</span>
+        ) : (
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+            {pinnedOpts.map((opt) => {
+              const url = iconFor(opt)
+              return (
+                <span
+                  key={opt.id}
+                  className="inline-flex items-center gap-1 rounded-sm bg-ink/15 px-1 py-0.5 text-[11px]"
+                >
+                  {url && <img className="pixelated shrink-0" src={url} width={18} height={18} alt="" />}
+                  <span className="truncate">{opt.label}</span>
+                </span>
+              )
+            })}
+          </div>
+        )}
         <span className="shrink-0 text-[10px] opacity-80">{open ? 'Close' : 'Pick'}</span>
       </button>
       {open && (
         <div
-          className="frame frame-panel mt-1.5 flex max-h-48 flex-col gap-1 overflow-y-auto overscroll-contain p-1"
+          className="frame frame-panel mt-1.5 flex max-h-52 flex-col gap-1 overflow-y-auto overscroll-contain p-1"
           role="listbox"
+          aria-multiselectable={limit > 1}
           aria-label="Auto-Queue recipe options"
         >
           <button
             type="button"
             role="option"
-            aria-selected={!pinned}
-            className={`frame ${!pinned ? 'frame-active' : 'frame-button'} flex min-h-11 w-full cursor-pointer items-center gap-2 px-2 text-left text-xs text-ink`}
-            onClick={() => pick(null)}
+            aria-selected={pinnedOpts.length === 0}
+            className={`frame ${pinnedOpts.length === 0 ? 'frame-active' : 'frame-button'} flex min-h-11 w-full cursor-pointer items-center gap-2 px-2 text-left text-xs text-ink`}
+            onClick={clearAll}
           >
-            <span className="min-w-0 flex-1">None (Off)</span>
+            <span className="min-w-0 flex-1">Clear all (Off)</span>
           </button>
           {options.map((opt) => {
             const url = iconFor(opt)
-            const active = opt.id === pinned
+            const active = pinnedIds.includes(opt.id)
             return (
               <button
                 key={opt.id}
@@ -152,10 +193,13 @@ export function AutoRecipePicker({
                 role="option"
                 aria-selected={active}
                 className={`frame ${active ? 'frame-active' : 'frame-button'} flex min-h-11 w-full cursor-pointer items-center gap-2 px-2 text-left text-xs text-ink`}
-                onClick={() => pick(opt.id)}
+                onClick={() => toggle(opt.id)}
               >
                 {url && <img className="pixelated shrink-0" src={url} width={22} height={22} alt="" />}
                 <span className="min-w-0 flex-1 truncate">{opt.label}</span>
+                <span className="shrink-0 text-[10px] font-bold opacity-85">
+                  {active ? 'PINNED' : 'PIN'}
+                </span>
               </button>
             )
           })}
@@ -170,15 +214,21 @@ function Queue({ uid, recipe }: { uid: string; recipe: RecipeId }) {
   const queue = stationQueueOf(save, uid)
   const now = useNow(250, queue.some(Boolean))
   const { input, output, station } = RECIPES[recipe]
-  const totalMs = stationDurationSeconds(save, uid, recipe) * 1000
-  const autoOptions: AutoRecipeOption[] = [
-    { id: recipe, label: station === 'sawmill' ? 'Saw Planks' : 'Fire Cut Stone', output },
+  const recipes = [
+    {
+      id: recipe as string,
+      label: station === 'sawmill' ? 'Saw Planks' : 'Fire Cut Stone',
+      input,
+      output,
+    },
     ...EXPANDED_RECIPE_IDS.filter((id) => EXPANDED_RECIPES[id].station === station).map((id) => ({
       id,
       label: EXPANDED_RECIPES[id].label,
+      input: EXPANDED_RECIPES[id].input,
       output: EXPANDED_RECIPES[id].output,
     })),
   ]
+  const freeSlots = queue.filter((j) => j === null).length
 
   return (
     <>
@@ -190,11 +240,13 @@ function Queue({ uid, recipe }: { uid: string; recipe: RecipeId }) {
             </div>
           )
         }
+        const jobDef = recipes.find((r) => r.id === job.recipe) ?? recipes[0]
+        const totalMs = stationDurationSeconds(save, uid, job.recipe) * 1000
         const left = Math.max(0, job.endsAt - now)
         const progress = Math.max(0, Math.min(1, 1 - left / totalMs))
         return (
-          <div key={slot} className="mb-1.5 flex min-h-11 items-center gap-2" data-slot={recipe}>
-            <CostList cost={output} />
+          <div key={slot} className="mb-1.5 flex min-h-11 items-center gap-2" data-slot={job.recipe}>
+            <CostList cost={jobDef.output} />
             <div
               className="h-4 min-w-0 flex-1 border-2 border-ink bg-mist"
               role="progressbar"
@@ -214,16 +266,37 @@ function Queue({ uid, recipe }: { uid: string; recipe: RecipeId }) {
           </div>
         )
       })}
-      <PixelButton
-        data-recipe={recipe}
-        disabled={!queue.includes(null) || !canAfford(save.inventory, input)}
-        onClick={() => void dispatch({ type: 'startStationJob', uid, recipe })}
-      >
-        <CostList cost={input} have={save.inventory} />
-        {' to '}
-        <CostList cost={output} />
-      </PixelButton>
-      <AutoRecipePicker uid={uid} options={autoOptions} />
+      <AutoRecipePicker uid={uid} options={recipes} />
+      <h3 className="mt-2 mb-1.5 text-xs">Recipes</h3>
+      <div className="flex flex-col gap-1.5">
+        {recipes.map((def) => {
+          const canStart = freeSlots > 0 && canAfford(save.inventory, def.input)
+          const secs = Math.ceil(stationDurationSeconds(save, uid, def.id))
+          return (
+            <div
+              key={def.id}
+              className="flex flex-wrap items-center justify-between gap-1.5 border-b-2 border-bark/25 pb-1.5"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="font-bold">{def.label}</div>
+                <div className="flex flex-wrap items-center gap-x-1">
+                  <CostList cost={def.input} have={save.inventory} />
+                  <span>to</span>
+                  <CostList cost={def.output} />
+                </div>
+                <div className="opacity-80">{secs}s</div>
+              </div>
+              <PixelButton
+                data-recipe={def.id}
+                disabled={!canStart}
+                onClick={() => void dispatch({ type: 'startStationJob', uid, recipe: def.id })}
+              >
+                Craft
+              </PixelButton>
+            </div>
+          )
+        })}
+      </div>
       <StationUpgradeBox uid={uid} />
     </>
   )
