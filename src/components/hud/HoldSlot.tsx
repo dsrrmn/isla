@@ -17,42 +17,74 @@ export function HoldSlot() {
   const count = (key: Exclude<Held, null>) =>
     key === 'wateringCan' ? String(water) : key === 'hoe' ? '' : String(inventory[key])
 
-const slot = (key: Held, label: string, onClick: () => void, expanded?: boolean) => (
-    <button
-      key={key ?? 'none'}
-      type="button"
-      className={`frame frame-button relative grid size-12 cursor-pointer place-items-center p-0 ${
-        expanded === undefined && key === holding ? 'brightness-90' : ''
-      }`}
-      aria-label={label}
-      aria-expanded={expanded}
-      title={label}
-      onClick={onClick}
-    >
-      {key && <img className="pixelated" src={getAtlas().uiIcons[info(key).icon].url} width={32} height={32} alt="" />}
-      {key && <span className="absolute right-0.5 bottom-0 text-[10px] font-bold text-ink">{count(key)}</span>}
-    </button>
-  )
+  const slot = (key: Held, label: string, onClick: () => void, expanded?: boolean) => {
+    const labelCount = key ? count(key) : ''
+    return (
+      <button
+        key={key ?? 'none'}
+        type="button"
+        className={`frame frame-button relative grid size-12 cursor-pointer place-items-center p-0 ${
+          expanded === undefined && key === holding ? 'brightness-90' : ''
+        }`}
+        aria-label={label}
+        aria-expanded={expanded}
+        title={label}
+        onClick={onClick}
+      >
+        {key && <img className="pixelated" src={getAtlas().uiIcons[info(key).icon].url} width={32} height={32} alt="" />}
+        {labelCount && (
+          <span className="pointer-events-none absolute right-0.5 bottom-0.5 bg-[#1A1C2C]/90 px-1 text-[10px] font-bold leading-none text-foam">
+            {labelCount}
+          </span>
+        )}
+      </button>
+    )
+  }
+
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation()
 
   if (!owned.length) return null
   return (
-    <div className="absolute bottom-1.5 left-1.5 flex flex-col items-start gap-1">
+    <>
       {open && (
-        <div className="frame frame-panel grid grid-cols-4 gap-1" role="group" aria-label="Hold an item">
-          {[null, ...owned].map((key) =>
-            slot(key, key ? `Hold ${info(key).label}` : 'Empty hands', () => {
-              setHeld({ held: key })
-              setOpen(false)
-            }),
-          )}
-        </div>
+        <div
+          className="fixed inset-0 z-20"
+          aria-hidden="true"
+          onPointerDown={(e) => {
+            e.stopPropagation()
+            setOpen(false)
+          }}
+          onPointerUp={stop}
+          onClick={stop}
+        />
       )}
-      <div className="flex items-center gap-1">
-        {slot(holding, holding ? `Holding ${info(holding).label}` : 'Holding nothing', () => setOpen(!open), open)}
-        <span className="rounded-sm bg-ink px-1 text-[10px] text-sand">
-          {holding ? info(holding).label : 'Hold item'}
-        </span>
+      <div
+        className={`absolute bottom-1.5 left-1.5 flex flex-col items-start gap-1 ${open ? 'z-30' : 'z-10'}`}
+        onPointerDown={stop}
+        onPointerUp={stop}
+        onWheel={stop}
+      >
+        {open && (
+          <div
+            className="frame frame-panel relative z-30 grid max-h-[55dvh] grid-cols-4 gap-1 overflow-y-auto overscroll-contain"
+            role="group"
+            aria-label="Hold an item"
+          >
+            {[null, ...owned].map((key) =>
+              slot(key, key ? `Hold ${info(key).label}` : 'Empty hands', () => {
+                setHeld({ held: key })
+                setOpen(false)
+              }),
+            )}
+          </div>
+        )}
+        <div className="relative z-30 flex items-center gap-1">
+          {slot(holding, holding ? `Holding ${info(holding).label}` : 'Holding nothing', () => setOpen(!open), open)}
+          <span className="rounded-sm bg-ink px-1 text-[10px] text-sand">
+            {holding ? info(holding).label : 'Hold item'}
+          </span>
+        </div>
       </div>
-    </div>
+    </>
   )
 }

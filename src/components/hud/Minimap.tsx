@@ -84,7 +84,7 @@ export function Minimap({ engine }: { engine: () => ReturnType<typeof createEngi
   }
 
   return (
-    <div className="pointer-events-none absolute right-1.5 bottom-1.5 flex flex-col items-end gap-1.5">
+    <div className="pointer-events-none flex flex-col items-end gap-1.5">
       {open && (
         <canvas
           ref={ref}

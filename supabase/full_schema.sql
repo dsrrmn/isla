@@ -5786,12 +5786,13 @@ begin
   return isla_state(v_island.id);
 end $$;
 
--- Server-authoritative Sprout Frog cycle: harvest ripe crops & water dry farmland
+-- Server-authoritative Sprout Frog cycle: harvest ripe crops, replant Crop Sign patches, & water dry farmland
 create or replace function public.run_sprout_frog_cycle() returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
   v_island islands := isla_lock_island();
   v_lvl int := coalesce((v_island.extra_helpers->>'sprout_frog')::int, 0);
+  v_plant boolean := coalesce((v_island.helper_perks->>'frogPlant')::boolean, true);
   v_water boolean := coalesce((v_island.helper_perks->>'frogWater')::boolean, true);
   v_fc jsonb := isla_farming_config();
   v_now bigint := isla_ms(now());
@@ -5805,6 +5806,27 @@ declare
   v_yield jsonb;
   v_ykey text;
   v_yrange jsonb;
+  -- flood-fill locals for Crop Sign replanting
+  v_visited text[] := array[]::text[];
+  v_comp text[];
+  v_queue text[];
+  v_cur text;
+  v_cx int;
+  v_cy int;
+  v_nx int;
+  v_ny int;
+  v_nkey text;
+  v_dx int;
+  v_dy int;
+  v_signs jsonb := '[]'::jsonb;
+  v_touch jsonb;
+  v_s jsonb;
+  v_best_key text;
+  v_best_crop text;
+  v_best_dist int;
+  v_dist int;
+  v_skey text;
+  v_seed text;
 begin
   if v_lvl < 1 then return isla_state(v_island.id); end if;
 
@@ -5821,7 +5843,92 @@ begin
     end if;
   end loop;
 
-  -- 2. Water dry farmland tiles
+  -- 2. Replant empty tilled farmland claimed by an assigned Crop Sign
+  if v_plant then
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'x', grid_x,
+      'y', grid_y,
+      'key', grid_x::text || ',' || grid_y::text,
+      'crop', assigned_crop
+    ) order by grid_x::text || ',' || grid_y::text), '[]'::jsonb)
+    into v_signs
+    from island_decor
+    where island_id = v_island.id and item_key = 'crop_sign';
+
+    if jsonb_array_length(v_signs) > 0 then
+      for v_key in select jsonb_object_keys(v_farm) loop
+        if v_key = any(v_visited) then continue; end if;
+        -- BFS connected component of farmland
+        v_comp := array[]::text[];
+        v_queue := array[v_key];
+        v_visited := array_append(v_visited, v_key);
+        while array_length(v_queue, 1) > 0 loop
+          v_cur := v_queue[1];
+          v_queue := v_queue[2:array_length(v_queue, 1)];
+          if v_queue is null then v_queue := array[]::text[]; end if;
+          v_comp := array_append(v_comp, v_cur);
+          v_cx := split_part(v_cur, ',', 1)::int;
+          v_cy := split_part(v_cur, ',', 2)::int;
+          for v_dx, v_dy in select * from (values (0,1),(1,0),(-1,0),(0,-1)) as d(dx,dy) loop
+            v_nx := v_cx + v_dx;
+            v_ny := v_cy + v_dy;
+            v_nkey := v_nx::text || ',' || v_ny::text;
+            if (v_farm ? v_nkey) and not (v_nkey = any(v_visited)) then
+              v_visited := array_append(v_visited, v_nkey);
+              v_queue := array_append(v_queue, v_nkey);
+            end if;
+          end loop;
+        end loop;
+
+        -- Find all Crop Signs orthogonally adjacent to this connected patch
+        v_touch := '[]'::jsonb;
+        for v_s in select * from jsonb_array_elements(v_signs) loop
+          v_cx := (v_s->>'x')::int;
+          v_cy := (v_s->>'y')::int;
+          if ((v_cx::text || ',' || (v_cy + 1)::text) = any(v_comp))
+             or (((v_cx + 1)::text || ',' || v_cy::text) = any(v_comp))
+             or (((v_cx - 1)::text || ',' || v_cy::text) = any(v_comp))
+             or ((v_cx::text || ',' || (v_cy - 1)::text) = any(v_comp)) then
+            v_touch := v_touch || jsonb_build_array(v_s);
+          end if;
+        end loop;
+
+        if jsonb_array_length(v_touch) = 0 then continue; end if;
+
+        -- Assign each empty tile in the patch to its nearest touching sign (tie-break by key)
+        foreach v_cur in array v_comp loop
+          if v_crops ? v_cur then continue; end if;
+          v_cx := split_part(v_cur, ',', 1)::int;
+          v_cy := split_part(v_cur, ',', 2)::int;
+          v_best_key := null;
+          v_best_crop := null;
+          v_best_dist := 2147483647;
+          for v_s in select * from jsonb_array_elements(v_touch) loop
+            v_dist := abs(v_cx - (v_s->>'x')::int) + abs(v_cy - (v_s->>'y')::int);
+            v_skey := v_s->>'key';
+            if v_dist < v_best_dist or (v_dist = v_best_dist and v_skey < v_best_key) then
+              v_best_dist := v_dist;
+              v_best_key := v_skey;
+              v_best_crop := v_s->>'crop';
+            end if;
+          end loop;
+          if v_best_crop is not null and (v_fc->'crops' ? v_best_crop) then
+            v_seed := v_fc->'crops'->v_best_crop->>'seed';
+            if coalesce((v_res->>v_seed)::int, 0) >= 1 then
+              v_res := isla_add(v_res, jsonb_build_object(v_seed, 1), -1);
+              v_crops := jsonb_set(
+                v_crops,
+                array[v_cur],
+                jsonb_build_object('kind', v_best_crop, 'grown', 0, 'since', v_now)
+              );
+            end if;
+          end if;
+        end loop;
+      end loop;
+    end if;
+  end if;
+
+  -- 3. Water dry farmland tiles
   if v_water then
     for v_key in select jsonb_object_keys(v_island.farmland) loop
       if coalesce((v_farm->>v_key)::bigint, 0) < v_now then

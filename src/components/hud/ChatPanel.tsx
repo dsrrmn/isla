@@ -68,7 +68,7 @@ export function ChatPanel() {
 
   return (
     <div
-      className="pointer-events-auto absolute bottom-16 left-1.5 z-20 flex flex-col items-start gap-1 desk:bottom-16 desk:left-1.5"
+      className={`pointer-events-auto relative flex flex-col items-end gap-1 ${open ? 'z-30' : 'z-10'}`}
       onPointerDown={stop}
       onPointerMove={stop}
       onPointerUp={stop}

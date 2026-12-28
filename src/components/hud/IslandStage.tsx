@@ -756,12 +756,6 @@ export function IslandStage({
               </button>
             </div>
           </div>
-          {/* the minimap's corner, which is free indoors */}
-          {inside && !mode && (
-            <PixelButton className="absolute right-1.5 bottom-1.5" onClick={() => engineRef.current?.leaveCabin()}>
-              Exit to Island
-            </PixelButton>
-          )}
           {plot && (
             <PlotPopover
               key={plot.plot}
@@ -785,10 +779,20 @@ export function IslandStage({
               {toast}
             </div>
           )}
-          {!mode && <ChatPanel />}
           {!mode && !inside && <HoldSlot />}
-          {/* the placement banner uses the same corner */}
-          {!mode && !inside && <Minimap engine={getEngine} />}
+          {/* bottom-right column: Chat stacked cleanly above Minimap (or Exit to Island indoors) */}
+          {!mode && (
+            <div className="pointer-events-none absolute right-1.5 bottom-1.5 z-10 flex flex-col items-end gap-2">
+              <ChatPanel />
+              {inside ? (
+                <PixelButton className="pointer-events-auto" onClick={() => engineRef.current?.leaveCabin()}>
+                  Exit to Island
+                </PixelButton>
+              ) : (
+                <Minimap engine={getEngine} />
+              )}
+            </div>
+          )}
           {mode && (
             <div
               className="frame frame-panel absolute right-1 bottom-1 left-1 flex flex-wrap items-center justify-end gap-1.5 text-xs text-ink"
