@@ -68,3 +68,5 @@ supabase/
     009_chat_and_polish.sql # Step J pixel chat, island_dishes, perk_enabled & station_decor_id FK; run after 008
     010_tinker_and_workstations.sql # Step K Tinker Raccoon, 6 new workstations, auto_recipe_key & RPCs; run after 009
     011_expanded_recipes.sql # Step L 18 expanded workstation recipes & sell_good RPC; run after 010
+    012_fix_tinker_and_clear_node.sql # Tinker Raccoon hire/perk/multi-pin, clear_node, Chest drops; run after 011
+    013_mobile_bag_and_workstation_placement.sql # Step M workstation placement/move/queue/claim RPC fixes; run after 012

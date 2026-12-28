@@ -1,6 +1,6 @@
 # HANDOFF.md
 
-## Status: Update Step L implemented (2026-12-28), pending Node 22 build/test verification on target host
+## Status: Fix & Polish Step M implemented (2026-12-28)
 
 The world is a 64x64 archipelago (256 plots) with translucent mist fog, viewport culling, 2x-4x zoom and a
 minimap. Step B added 14 lootable caches, 9 repairable structures, 3 blueprint decor items and a
@@ -36,9 +36,9 @@ Mixed Animal Feed gameplay integration, a `Sell Goods` section for Shell Coins, 
 
 ## Upgrading an existing database
 
-**In the SQL Editor paste and run `supabase/full_schema.sql` (generated from `001`–`012`,
-pre-filled with both account UIDs), OR run `001_init.sql` through `012_fix_tinker_and_clear_node.sql` in
-order. Then reload both devices.** `map_version` is now `14`.
+**In the SQL Editor paste and run `supabase/full_schema.sql` (generated from `001`–`013`,
+pre-filled with both account UIDs), OR run `001_init.sql` through
+`013_mobile_bag_and_workstation_placement.sql` in order. Then reload both devices.** `map_version` is now `15`.
 
 001 upgrades older islands once: decor standing where a POI now is gets removed and refunded, a
 station there moves back towards its starting spot, and a pre-Step A island moves to the 64x64
@@ -142,6 +142,9 @@ or fully covered window counts as away. To test the geode, run
 | `supabase/migrations/011_expanded_recipes.sql` | Step L `isla_expanded_recipes_config()` & atomic `sell_good` RPC |
 | `src/game/config/expandedRecipes.ts`, `state/expandedRecipes.ts`, `expandedRecipes.test.ts` | Step L 18 expanded recipes (`minLevel`), Sell Goods prices, Rich Mulch & Super Fertilizer rules/tests |
 | `src/assets/sprites/expandedRecipes.ts` | 17 procedural 16x16 icons (locked 20-color palette) |
+| `src/components/modals/BagModal.tsx` | Step M categorized Resource Bag modal (`Owned Only` / `Show All`), replaces top resource bar |
+| `supabase/migrations/012_fix_tinker_and_clear_node.sql` | Tinker Raccoon hire/perk/multi-pin, `clear_node`, `isla_node_kind` fix, Capybara/Fisher Cat Chest drops |
+| `supabase/migrations/013_mobile_bag_and_workstation_placement.sql` | Step M `isla_on_production`, `place_production_building`, `move_or_remove_production_building`, `queue_station_job`, `claim_station_job` fixes for all 6 Prompt K workstations |
 | `src/game/config/farming.ts` | Crops, recipes, animals, timings, wild spots, grass pattern. Tune here |
 | `src/game/state/farm.ts`, `held.ts` | Farming and animal rules (pure); what this device holds |
 | `src/game/engine/animalAI.ts` | Wandering, following, gates. No DOM |

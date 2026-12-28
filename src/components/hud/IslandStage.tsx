@@ -62,12 +62,14 @@ import { ChatPanel } from './ChatPanel.tsx'
 import { CoopOverlay } from './CoopOverlay.tsx'
 import { HoldSlot } from './HoldSlot.tsx'
 import { Minimap } from './Minimap.tsx'
+import { BagModal } from '../modals/BagModal.tsx'
 import { BlueprintModal, RepairModal } from '../modals/PoiModal.tsx'
 import { CookingModal } from '../modals/CookingModal.tsx'
 import { ProductionModal } from '../modals/ProductionModal.tsx'
 import { SignboardModal } from '../modals/SignboardModal.tsx'
 import { StationModal } from '../modals/StationModal.tsx'
-import { CostList, PixelButton, type BuildMode } from './ui.tsx'
+import { lookupDish } from '../../game/state/cooking.ts'
+import { CostList, PixelButton, useNow, type BuildMode } from './ui.tsx'
 
 const SOUNDS: Record<NodeKind, () => void> = {
   palm: sfx.sfxChop,
@@ -221,6 +223,11 @@ export function IslandStage({
   const [station, setStation] = useState<StationId | null>(null)
   const [building, setBuilding] = useState<{ id: PlaceableBuildingId; uid: string; x: number; y: number } | null>(null)
   const [cookingLevel, setCookingLevel] = useState<number | null>(null)
+  const [bagOpen, setBagOpen] = useState(false)
+  const muted = useSyncExternalStore(sfx.subscribeMuted, sfx.isMuted)
+  const anyFood = (save.foodBuffs ?? []).some((b) => b.endsAt > Date.now())
+  const buffNow = useNow(5000, anyFood)
+  const activeFood = (save.foodBuffs ?? []).filter((b) => b.endsAt > buffNow).slice(0, 2)
   const [sapling, setSapling] = useState<{ x: number; y: number; kind: 'palm' | 'bamboo' } | null>(null)
   const [restockSpot, setRestockSpot] = useState<{ x: number; y: number } | null>(null)
   const [picked, setPicked] = useState<Point | null>(null)
@@ -353,6 +360,9 @@ export function IslandStage({
       if (await dispatch({ type: 'placeBuilding', item: mode.item, x, y, rot: mode.rot })) {
         sfx.sfxUnlockFog()
         onMode(null)
+      } else {
+        sfx.sfxBlocked()
+        showToast('Cannot place here (blocked or missing materials)')
       }
       return
     }
@@ -363,7 +373,12 @@ export function IslandStage({
     if (itemAt(current, x, y) || buildingAt(current, x, y)) return setPicked({ x, y })
     if (mode?.type === 'edit' && nodeOn(current, x, y)) return setPicked({ x, y })
     setPicked(null)
-    if (mode?.type === 'place') await dispatch({ type: 'place', item: mode.item, x, y, rot: mode.rot })
+    if (mode?.type === 'place') {
+      if (!(await dispatch({ type: 'place', item: mode.item, x, y, rot: mode.rot }))) {
+        sfx.sfxBlocked()
+        showToast('Cannot place here (blocked or missing materials)')
+      }
+    }
   }
   // the engine is created once, so it reaches the latest handler through a ref
   const arrangeRef = useRef(arrange)
@@ -650,14 +665,80 @@ export function IslandStage({
                 : 'Island map. Tap a resource to harvest it, drag to look around.'
             }
           />
-          <button
-            type="button"
-            className="frame frame-button absolute top-1.5 right-1.5 grid size-12 cursor-pointer place-items-center p-0"
-            aria-label="Center on your islander"
-            onClick={() => engineRef.current?.recenter()}
-          >
-            <img className="pixelated" src={getAtlas().uiIcons.icon_recenter.url} width={32} height={32} alt="" />
-          </button>
+          <div className="pointer-events-auto absolute top-1.5 right-1.5 z-20 flex items-center gap-1">
+            {!mode && !inside && (save.tools.fishing_rod ?? 0) > 0 && (
+              <button
+                type="button"
+                className={`frame ${useBait && save.inventory.bait > 0 ? 'frame-active' : 'frame-button'} flex size-10 cursor-pointer items-center justify-center gap-0.5 p-0 text-[10px] text-ink desk:size-11`}
+                aria-pressed={useBait && save.inventory.bait > 0}
+                onClick={() => setUseBait((b) => !b)}
+                title="Toggle Fishing Bait (-35% wait, higher rare odds)"
+              >
+                <img className="pixelated" src={getAtlas().uiIcons.icon_bait.url} width={18} height={18} alt="" />
+                <span>{save.inventory.bait}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="frame frame-button grid size-10 cursor-pointer place-items-center p-0 desk:size-11"
+              aria-label="Open Resource Bag"
+              onClick={() => setBagOpen(true)}
+              data-bag-toggle
+            >
+              <img className="pixelated" src={getAtlas().uiIcons.icon_bag.url} width={22} height={22} alt="" />
+            </button>
+            <button
+              type="button"
+              data-audio-toggle
+              className="frame frame-button grid size-10 cursor-pointer place-items-center p-0 desk:size-11"
+              onClick={sfx.toggleMuted}
+              aria-label={muted ? 'Turn sound on' : 'Turn sound off'}
+            >
+              <img
+                className="pixelated"
+                src={(muted ? getAtlas().uiIcons.icon_sound_off : getAtlas().uiIcons.icon_sound_on).url}
+                width={22}
+                height={22}
+                alt=""
+              />
+            </button>
+            <button
+              type="button"
+              className="frame frame-button grid size-10 cursor-pointer place-items-center p-0 desk:size-11"
+              aria-label="Center on your islander"
+              onClick={() => engineRef.current?.recenter()}
+            >
+              <img className="pixelated" src={getAtlas().uiIcons.icon_recenter.url} width={22} height={22} alt="" />
+            </button>
+          </div>
+          {activeFood.length > 0 && (
+            <div className="pointer-events-none absolute top-14 left-1.5 z-10 flex flex-wrap gap-1 desk:top-16">
+              {activeFood.map((b) => {
+                const def = lookupDish(b.dishId)
+                if (!def) return null
+                const mins = Math.max(1, Math.ceil((b.endsAt - buffNow) / 60_000))
+                return (
+                  <span
+                    key={b.dishId}
+                    className="frame frame-active inline-flex items-center gap-0.5 px-1 py-0 text-[10px] text-ink"
+                    title={`${def.name}: ${def.buffLabel}`}
+                  >
+                    <img
+                      className="pixelated"
+                      src={getAtlas().uiIcons[def.icon as keyof ReturnType<typeof getAtlas>['uiIcons']].url}
+                      width={14}
+                      height={14}
+                      alt=""
+                    />
+                    <span>
+                      {b.star ? '*' : ''}
+                      {mins}m
+                    </span>
+                  </span>
+                )
+              })}
+            </div>
+          )}
           {/* the minimap's corner, which is free indoors */}
           {inside && !mode && (
             <PixelButton className="absolute right-1.5 bottom-1.5" onClick={() => engineRef.current?.leaveCabin()}>
@@ -687,18 +768,6 @@ export function IslandStage({
             >
               {toast}
             </div>
-          )}
-          {!mode && !inside && (save.tools.fishing_rod ?? 0) > 0 && (
-            <button
-              type="button"
-              className={`frame ${useBait && save.inventory.bait > 0 ? 'frame-active' : 'frame-button'} absolute top-1.5 right-16 flex min-h-12 cursor-pointer items-center gap-1 px-1.5 text-xs text-ink`}
-              aria-pressed={useBait && save.inventory.bait > 0}
-              onClick={() => setUseBait((b) => !b)}
-              title="Toggle Fishing Bait (-35% wait, higher rare odds)"
-            >
-              <img className="pixelated" src={getAtlas().uiIcons.icon_bait.url} width={20} height={20} alt="" />
-              <span>{save.inventory.bait}</span>
-            </button>
           )}
           {!mode && <ChatPanel />}
           {!mode && !inside && <HoldSlot />}
@@ -884,6 +953,7 @@ export function IslandStage({
           onClose={() => setBuilding(null)}
         />
       )}
+      {bagOpen && <BagModal onClose={() => setBagOpen(false)} />}
       {cookingLevel !== null && (
         <CookingModal stationLevel={cookingLevel} onClose={() => setCookingLevel(null)} />
       )}

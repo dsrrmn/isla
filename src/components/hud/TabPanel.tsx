@@ -215,26 +215,39 @@ export function TabPanel({
   tab,
   mode,
   onMode,
+  onClose,
 }: {
   tab: Tab
   mode: BuildMode
   onMode: (mode: BuildMode) => void
+  onClose?: () => void
 }) {
   const [help, setHelp] = useState(false)
   return (
     <section className="min-h-0 min-w-0 [grid-area:panel]" aria-label={tab}>
-      <div className="frame frame-panel flex h-full flex-col text-ink">
+      <div className="frame frame-panel flex h-full min-h-0 flex-col text-ink">
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5 text-xs leading-relaxed">
-          <div className="mb-1 flex items-center justify-between">
+          <div className="mb-1 flex items-center justify-between gap-1">
             <h2 className="font-title m-0 text-[11px]">{tab}</h2>
-            <button
-              type="button"
-              className="grid size-11 cursor-pointer place-items-center border-0 bg-transparent p-0"
-              aria-label="How to play"
-              onClick={() => setHelp(true)}
-            >
-              <img className="pixelated" src={getAtlas().uiIcons.icon_help.url} width={24} height={24} alt="" />
-            </button>
+            <div className="flex items-center gap-0.5">
+              <button
+                type="button"
+                className="grid size-10 cursor-pointer place-items-center border-0 bg-transparent p-0"
+                aria-label="How to play"
+                onClick={() => setHelp(true)}
+              >
+                <img className="pixelated" src={getAtlas().uiIcons.icon_help.url} width={22} height={22} alt="" />
+              </button>
+              {onClose && (
+                <PixelButton
+                  className="min-h-9 px-1.5 py-0 text-[10px] desk:hidden"
+                  aria-label={`Close ${tab}`}
+                  onClick={onClose}
+                >
+                  Close
+                </PixelButton>
+              )}
+            </div>
           </div>
           {tab === 'Island' && <IslandTab />}
           {tab === 'Helpers' && <HelpersTab />}

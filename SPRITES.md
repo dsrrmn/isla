@@ -99,3 +99,4 @@ Synced to local device clock (with a manual debug toggle in Settings):
 
 ## 7. Step L Expanded Recipe Icons (16x16, Locked 20-Color Palette)
 - `src/assets/sprites/expandedRecipes.ts` (merged into `uiIcons`): `icon_wood_chips`, `icon_bamboo_slats`, `icon_wooden_stakes`, `icon_shipping_crate`, `icon_charcoal`, `icon_fired_bricks`, `icon_ceramic_pot`, `icon_smooth_cobble`, `icon_rich_mulch`, `icon_super_fertilizer`, `icon_lagoon_fry`, `icon_golden_fry`, `icon_flour`, `icon_animal_feed`, `icon_wildflower_seeds`, `icon_obsidian`, `icon_crystal`.
+- **Bag Icon (`src/assets/sprites/uiIcons.ts`, 16x16):** `icon_bag`.

@@ -167,7 +167,7 @@ function toSave(state: ServerState): SaveData {
   const { island } = state
   // old coordinates would scatter stations and plots across the new map
   if (
-    island.map_version !== 14 ||
+    island.map_version !== 15 ||
     island.cabin_built === undefined ||
     !island.animals ||
     !island.production_storage ||

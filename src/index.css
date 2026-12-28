@@ -72,23 +72,55 @@ button {
 }
 
 .game {
+  position: relative;
   display: grid;
   flex: 1;
   min-height: 0;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto 57dvh minmax(0, 1fr) auto;
-  grid-template-areas: 'top' 'stage' 'panel' 'dock';
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas: 'stage' 'dock';
+}
+
+/* Mobile portrait: slide-up bottom sheet overlay so the canvas is never squished */
+.game > section {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 4.5rem;
+  max-height: 62dvh;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  visibility: hidden;
+  transform: translateY(1rem);
+  pointer-events: none;
+  transition:
+    transform 0.14s steps(4),
+    visibility 0.14s;
+}
+.game[data-drawer] > section {
+  visibility: visible;
+  transform: none;
+  pointer-events: auto;
 }
 
 @media (min-width: 700px) and (orientation: landscape) and (min-height: 541px) {
   .game {
     grid-template-columns: minmax(0, 1fr) 20rem;
-    grid-template-rows: auto auto minmax(0, 1fr);
-    grid-template-areas: 'top top' 'stage dock' 'stage panel';
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: 'stage dock' 'stage panel';
+  }
+  .game > section {
+    position: static;
+    grid-area: panel;
+    max-height: none;
+    visibility: visible;
+    transform: none;
+    pointer-events: auto;
   }
 }
 
-/* The canvas takes the screen; counters float over it and the panel slides in from the rail */
+/* The canvas takes the screen; panel slides in from the right-hand rail */
 @media (orientation: landscape) and (max-height: 540px) {
   .game {
     --rail: 3.75rem;
@@ -97,23 +129,19 @@ button {
     grid-template-rows: minmax(0, 1fr);
     grid-template-areas: 'stage dock';
   }
-  .game > header {
-    grid-area: auto;
-    position: absolute;
-    top: 0.25rem;
-    left: 0.25rem;
-    z-index: 20;
-  }
   .game > section {
     grid-area: auto;
     position: absolute;
     top: 0;
     bottom: 0;
+    left: auto;
     right: var(--rail);
-    width: min(20rem, 60%);
+    width: min(20rem, 62%);
+    max-height: none;
     z-index: 30;
     visibility: hidden;
     transform: translateX(2rem);
+    pointer-events: none;
     transition:
       transform 0.15s steps(4),
       visibility 0.15s;
@@ -121,5 +149,6 @@ button {
   .game[data-drawer] > section {
     visibility: visible;
     transform: none;
+    pointer-events: auto;
   }
 }
