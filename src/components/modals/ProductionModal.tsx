@@ -72,15 +72,16 @@ function WorkstationQueue({ uid, station }: { uid: string; station: ProductionSt
             label: PRODUCTION_RECIPES[id].label,
             input: PRODUCTION_RECIPES[id].input,
             output: PRODUCTION_RECIPES[id].output,
-            hasBonus: !!PRODUCTION_RECIPES[id].bonusPool,
+            hasBonus: 'bonusPool' in PRODUCTION_RECIPES[id] && !!PRODUCTION_RECIPES[id].bonusPool,
           }))
-  const expanded = EXPANDED_RECIPE_IDS.filter((id) => EXPANDED_RECIPES[id].station === station).map((id) => ({
-    id,
-    label: EXPANDED_RECIPES[id].label,
-    input: EXPANDED_RECIPES[id].input,
-    output: EXPANDED_RECIPES[id].output,
-    minLevel: EXPANDED_RECIPES[id].minLevel,
-  }))
+  const expanded: { id: string; label: string; input: typeof RECIPES.planks.input; output: typeof RECIPES.planks.output; hasBonus?: boolean; minLevel?: number }[] =
+    EXPANDED_RECIPE_IDS.filter((id) => EXPANDED_RECIPES[id].station === station).map((id) => ({
+      id,
+      label: EXPANDED_RECIPES[id].label,
+      input: EXPANDED_RECIPES[id].input,
+      output: EXPANDED_RECIPES[id].output,
+      minLevel: EXPANDED_RECIPES[id].minLevel,
+    }))
   const recipes = [...baseRecipes, ...expanded]
   const pinned = save.autoRecipes?.[uid] ?? ''
 

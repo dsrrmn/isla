@@ -21,7 +21,7 @@ const paint32x16 = (fn: (px: (x: number, y: number, c: string) => void, rect: (x
   return grid.map((r) => r.join(''))
 }
 
-export const workstationBuildings: Record<string, Matrix> = {
+export const workstationBuildings = {
   dairy_press: icon(({ rect }) => {
     rect(2, 12, 12, 3, 'E')
     rect(3, 11, 10, 2, 'B')
@@ -91,9 +91,9 @@ export const workstationBuildings: Record<string, Matrix> = {
     rect(21, 6, 7, 2, 'M')
     rect(22, 11, 5, 2, 'A')
   }),
-}
+} satisfies Record<string, Matrix>
 
-export const workstationIcons: Record<string, Matrix> = {
+export const workstationIcons = {
   icon_butter: icon(({ rect }) => {
     rect(3, 8, 10, 5, 'K')
     rect(4, 7, 8, 5, 'Y')
@@ -229,4 +229,4 @@ export const workstationIcons: Record<string, Matrix> = {
     rect(6, 3, 1, 2, 'M')
     rect(9, 2, 1, 3, 'M')
   }),
-}
+} satisfies Record<string, Matrix>

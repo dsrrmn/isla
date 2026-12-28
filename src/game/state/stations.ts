@@ -3,17 +3,12 @@
  * with independent uid/level/queues, and per-station upgrades (Lv.1..5). No DOM reads.
  */
 import { CROPS, RECIPES, type Cost, type Resource, type RecipeId } from '../config/economy.ts'
-import {
-  PRODUCTION_BUILDINGS,
-  PRODUCTION_RECIPES,
-  type ProductionBuildingId,
-  type ProductionRecipeId,
-} from '../config/production.ts'
+import { PRODUCTION_BUILDINGS, PRODUCTION_RECIPES, type ProductionBuildingId, type ProductionRecipeId } from '../config/production.ts'
+import type { PlaceableBuildingId } from './production.ts'
 import {
   EXTRA_STATIONS,
   MAX_STATION_LEVEL,
   stationLevelDef,
-  type ExtraStationId,
 } from '../config/stations.ts'
 import { CRAB_BOOST_MULT, CRAB_BOOST_RANGE } from '../config/extraHelpers.ts'
 import { TINKER_RACCOON, WORKSTATION_RECIPES, WORKSTATIONS } from '../config/workstations.ts'
@@ -38,7 +33,7 @@ export type StationInstanceAction =
 
 export const starterUid = (id: 'sawmill' | 'kiln'): string => `starter:${id}`
 
-export const productionUid = (id: ProductionBuildingId | ExtraStationId, x: number, y: number): string =>
+export const productionUid = (id: PlaceableBuildingId, x: number, y: number): string =>
   `b:${id}:${x},${y}`
 
 export function stationLevelOf(save: SaveData, uid: string): number {
@@ -87,7 +82,7 @@ export function isCrabBoosted(save: SaveData, uid: string): boolean {
   if (!save.helpers.crab.level || save.helperPerks?.crabBoost === false) return false
   const kind = stationKindOf(save, uid)
   if (kind !== 'quarry' && kind !== 'kiln') return false
-  const chest = save.placedStructures.find((s) => s.id === 'chest') ?? STATION_SPOTS.chest
+  const chest = save.placedStructures.find((s) => s.id === 'harvest_chest') ?? STATION_SPOTS.harvest_chest
   const pos =
     uid === 'starter:kiln'
       ? (save.placedStructures.find((s) => s.id === 'kiln') ?? STATION_SPOTS.kiln)

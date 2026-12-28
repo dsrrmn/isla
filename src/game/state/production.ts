@@ -282,8 +282,9 @@ export function applyProduction(save: SaveData, action: ProductionAction, now: n
       queue[action.slot] = null
       let gain: Cost = { ...recipe.output }
       let quarryCount = save.productionStorage.quarryCount
-      if (recipe.bonusPool?.length) {
-        const bonus = recipe.bonusPool[quarryCount % recipe.bonusPool.length]
+      const bonusPool = 'bonusPool' in recipe ? recipe.bonusPool : undefined
+      if (bonusPool?.length) {
+        const bonus = bonusPool[quarryCount % bonusPool.length]
         for (const [k, v] of Object.entries(bonus) as [Resource, number][]) {
           gain[k] = (gain[k] ?? 0) + v
         }
@@ -326,7 +327,6 @@ export function applyProduction(save: SaveData, action: ProductionAction, now: n
       }
     }
     case 'feedNearby': {
-      const cfg = SHELTER_FEED[action.shelter]
       const building = save.productionBuildings.find(
         (b) => !(b.id in EXTRA_STATIONS) && PRODUCTION_BUILDINGS[b.id as ProductionBuildingId].stationType === action.shelter && b.x === action.x && b.y === action.y,
       )

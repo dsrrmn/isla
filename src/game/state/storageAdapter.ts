@@ -5,8 +5,6 @@ import {
   PRODUCTION_RECIPE_IDS,
   PRODUCTION_SLOTS,
   type BuffId,
-  type ProductionBuildingId,
-  type ProductionRecipeId,
 } from '../config/production.ts'
 import { STARTER_PLOTS } from '../config/mapLayout.ts'
 import {

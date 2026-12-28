@@ -233,14 +233,15 @@ export function IslandStage({
     window.clearTimeout(toastTimer.current)
     toastTimer.current = window.setTimeout(() => setToast(null), 2800)
   }, [])
-  useEffect(
-    () =>
-      subscribeDishShared((dishName, note) => {
-        showToast(note ? `Partner shared ${dishName}: "${note}"` : `Partner shared ${dishName}!`)
-        sfx.sfxCoin()
-      }),
-    [showToast],
-  )
+  useEffect(() => {
+    const off = subscribeDishShared((dishName, note) => {
+      showToast(note ? `Partner shared ${dishName}: "${note}"` : `Partner shared ${dishName}!`)
+      sfx.sfxCoin()
+    })
+    return () => {
+      off()
+    }
+  }, [showToast])
   const tinkerLvl = save.extraHelpers?.tinker_raccoon ?? 0
   const tinkerOn = save.helperPerks?.tinkerAuto !== false
   useEffect(() => {

@@ -6,7 +6,7 @@ import { art } from './pois.ts'
 
 const icon = (paint: Parameters<typeof art>[1]) => art(16, paint)
 
-export const expandedRecipeIcons: Record<string, Matrix> = {
+export const expandedRecipeIcons = {
   icon_wood_chips: icon(({ rect }) => {
     rect(2, 9, 4, 3, 'B')
     rect(3, 9, 2, 1, 'D')
@@ -126,4 +126,4 @@ export const expandedRecipeIcons: Record<string, Matrix> = {
     rect(10, 5, 3, 8, 'U')
     rect(7, 3, 2, 5, 'W')
   }),
-}
+} satisfies Record<string, Matrix>
