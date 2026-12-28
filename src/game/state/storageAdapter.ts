@@ -164,7 +164,7 @@ function toSave(state: ServerState): SaveData {
   const { island } = state
   // old coordinates would scatter stations and plots across the new map
   if (
-    island.map_version !== 13 ||
+    island.map_version !== 14 ||
     island.cabin_built === undefined ||
     !island.animals ||
     !island.production_storage ||
@@ -368,6 +368,8 @@ export function createSupabaseAdapter(client: SupabaseClient) {
         return ['break_node', { p_x: action.x, p_y: action.y }]
       case 'restock':
         return ['restock_spot', { p_x: action.x, p_y: action.y }]
+      case 'removeNode':
+        return ['clear_node', { p_x: action.x, p_y: action.y }]
       case 'plant':
         return ['plant_crop', { p_kind: action.kind, p_x: action.x, p_y: action.y }]
       case 'farm':
@@ -443,7 +445,7 @@ export function createSupabaseAdapter(client: SupabaseClient) {
       case 'claimStationJob':
         return ['claim_station_job', { p_uid: action.uid, p_slot: action.slot }]
       case 'setAutoRecipe':
-        return ['set_station_auto_recipe', { p_station_id: action.uid, p_recipe_key: action.recipe }]
+        return ['set_station_auto_recipe_by_uid', { p_uid: action.uid, p_recipe_key: action.recipe }]
       case 'runTinkerCycle':
         return ['run_tinker_raccoon_cycle']
       case 'sellGood':

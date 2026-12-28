@@ -36,9 +36,9 @@ Mixed Animal Feed gameplay integration, a `Sell Goods` section for Shell Coins, 
 
 ## Upgrading an existing database
 
-**In the SQL Editor paste and run `supabase/full_schema.sql` (generated from `001`–`011`,
-pre-filled with both account UIDs), OR run `001_init.sql` through `011_expanded_recipes.sql` in
-order. Then reload both devices.** `map_version` is now `13`.
+**In the SQL Editor paste and run `supabase/full_schema.sql` (generated from `001`–`012`,
+pre-filled with both account UIDs), OR run `001_init.sql` through `012_fix_tinker_and_clear_node.sql` in
+order. Then reload both devices.** `map_version` is now `14`.
 
 001 upgrades older islands once: decor standing where a POI now is gets removed and refunded, a
 station there moves back towards its starting spot, and a pre-Step A island moves to the 64x64

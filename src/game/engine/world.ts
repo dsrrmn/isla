@@ -405,7 +405,12 @@ export class World {
     }
     for (const node of this.nodes) {
       const key = tileKey(node.x, node.y)
-      if (node.plantedAt !== undefined || !isExhaustible(node.kind)) continue
+      if (node.plantedAt !== undefined) continue
+      if (now.has(key) && !FISH_NODES.includes(node.kind) && node.kind !== 'shore') {
+        this.removeNode(key)
+        continue
+      }
+      if (!isExhaustible(node.kind)) continue
       if (now.has(key)) node.hp = 0
       else if (this.depleted.has(key)) node.hp = nodeHp(node.kind, node.x, node.y)
     }

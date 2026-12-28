@@ -45,6 +45,7 @@ import {
   isStructure,
   itemAt,
   nextRotation,
+  nodeOn,
   type Action,
   type Rotation,
 } from '../../game/state/rules.ts'
@@ -258,6 +259,8 @@ export function IslandStage({
   const inside = useSyncExternalStore(subscribeScene, getScene) === 'cabin'
   const pickedItem = picked && !inside ? itemAt(save, picked.x, picked.y) : undefined
   const pickedBuilding = picked && !inside ? buildingAt(save, picked.x, picked.y) : undefined
+  const pickedNode =
+    picked && !inside && !pickedItem && !pickedBuilding ? nodeOn(save, picked.x, picked.y) : undefined
   const pickedFurniture = picked && inside ? cabinItemAt(save, picked.x, picked.y) : undefined
 
   // what the Rotate button would turn: the picked item, else the one being placed or moved
@@ -355,6 +358,7 @@ export function IslandStage({
       return
     }
     if (itemAt(current, x, y) || buildingAt(current, x, y)) return setPicked({ x, y })
+    if (mode?.type === 'edit' && nodeOn(current, x, y)) return setPicked({ x, y })
     setPicked(null)
     if (mode?.type === 'place') await dispatch({ type: 'place', item: mode.item, x, y, rot: mode.rot })
   }
@@ -726,6 +730,19 @@ export function IslandStage({
                     Pick up
                   </PixelButton>
                 </>
+              )}
+              {picked && pickedNode && pickedNode !== 'tide_pool' && pickedNode !== 'coral_reef' && pickedNode !== 'shore' && (
+                <PixelButton
+                  onClick={async () => {
+                    if (await dispatch({ type: 'removeNode', x: picked.x, y: picked.y })) {
+                      sfx.sfxMine()
+                      engineRef.current?.sparkle(picked)
+                      setPicked(null)
+                    }
+                  }}
+                >
+                  Clear node
+                </PixelButton>
               )}
               {picked && pickedFurniture && (
                 <>

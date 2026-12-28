@@ -222,7 +222,7 @@ export type Action =
   | ExpandedAction
   | { type: 'gather'; batch: Cost }
   /** a finite node was emptied */
-  | { type: 'breakNode' | 'restock'; x: number; y: number }
+  | { type: 'breakNode' | 'restock' | 'removeNode'; x: number; y: number }
   | { type: 'plant'; kind: CropKind; x: number; y: number }
   | { type: 'avatar'; avatar: AvatarLook }
   | { type: 'unlockPlot'; plot: string }
@@ -420,7 +420,7 @@ export function nodeOn(save: SaveData, x: number, y: number): NodeKind | undefin
   const planted = plantedAt(save, x, y)
   if (planted) return planted.kind
   const kind = tileAt(x, y)?.node
-  if (kind && CLEARED_NODES.includes(kind) && save.depleted.includes(tileKey(x, y))) return undefined
+  if (kind && !FISH_NODES.includes(kind) && save.depleted.includes(tileKey(x, y))) return undefined
   return kind
 }
 
@@ -645,6 +645,19 @@ export function applyAction(save: SaveData, action: Action, now: number): SaveDa
         inventory: addResources(save.inventory, totalDrop),
         planted: planted ? save.planted.filter((p) => p !== planted) : save.planted,
         depleted: planted ? save.depleted : [...save.depleted, key],
+      }
+    }
+    case 'removeNode': {
+      const { x, y } = action
+      if (!isUnlocked(new Set(save.plots), x, y)) return null
+      const kind = tileAt(x, y)?.node
+      if (!kind || FISH_NODES.includes(kind) || kind === 'shore') return null
+      const key = tileKey(x, y)
+      if (save.depleted.includes(key)) return null
+      return {
+        ...save,
+        depleted: [...save.depleted, key],
+        planted: save.planted.filter((p) => tileKey(p.x, p.y) !== key),
       }
     }
     case 'restock': {
