@@ -475,7 +475,7 @@ export function IslandStage({
           void dispatch({ type: 'runTinkerCycle' })
         }
       },
-      onTimberArrive() {
+      onTimberArrive(at) {
         const cur = getIslaState()
         if (!cur.helpers.timber.level || cur.helperPerks?.timberReplant === false) return
         const kind: 'palm' | 'bamboo' | null =
@@ -484,7 +484,11 @@ export function IslandStage({
         const treeKey = cur.depleted.find((k) => {
           const [tx, ty] = k.split(',').map(Number)
           const n = tileAt(tx, ty)?.node
-          return (n === 'palm' || n === 'pine' || n === 'bamboo') && canPlant(cur, tx, ty)
+          return (
+            Math.max(Math.abs(tx - at.x), Math.abs(ty - at.y)) <= 2 &&
+            (n === 'palm' || n === 'pine' || n === 'bamboo') &&
+            canPlant(cur, tx, ty)
+          )
         })
         if (!treeKey) return
         const [rx, ry] = treeKey.split(',').map(Number)

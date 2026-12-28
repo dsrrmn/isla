@@ -111,7 +111,7 @@ export interface EngineOptions {
   /** fired when Tinker Raccoon arrives beside a station to auto-collect / auto-queue */
   onTinkerArrive?: () => void
   /** fired when Timber Spirit arrives to work (used for auto-replanting saplings/shoots) */
-  onTimberArrive?: () => void
+  onTimberArrive?: (at: Point) => void
   /** a finished tap that the UI may care about; null dismisses popovers */
   onTap: (target: TapTarget) => void
 }
@@ -1888,7 +1888,7 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
         onTinkerArrive?.()
       }
       if (helper.id === 'timber' && helper.justArrived) {
-        onTimberArrive?.()
+        onTimberArrive?.(helper.node ? { x: helper.node.x, y: helper.node.y } : { x: Math.round(helper.x), y: Math.round(helper.y) })
       }
       if (node) {
         node.hitAge = FLASH_TIME // shakes without the white flash
