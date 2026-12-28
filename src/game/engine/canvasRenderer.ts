@@ -1192,7 +1192,7 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
     const swing = world.herd.gateSwing(gate.x, gate.y)
     // a gate turns to sit in its fence line: rails above or below, and none beside
     const links = fenceLinks(fences, gate.x, gate.y)
-    const rot = links & 10 ? 0 : links & 5 ? 1 : (gate.rot ?? 0)
+    const rot = gate.rot ?? (links & 10 ? 0 : links & 5 ? 1 : 0)
     const side = rot % 2 ? '_side' : ''
     const state = swing > 0.66 ? '_open' : swing > 0.2 ? '_half' : ''
     const image = atlas.structures[`fence_gate${side}${state}` as 'fence_gate']
