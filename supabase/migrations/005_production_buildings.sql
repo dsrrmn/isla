@@ -74,7 +74,10 @@ alter table public.island_decor
 alter table public.island_crafting_queue drop constraint if exists island_crafting_queue_station_type_check;
 alter table public.island_crafting_queue
   add constraint island_crafting_queue_station_type_check
-  check (station_type in ('sawmill', 'kiln', 'quarry', 'composter', 'hatchery', 'seed_mill', 'bakery'));
+  check (station_type in (
+    'sawmill', 'kiln', 'quarry', 'composter', 'hatchery', 'seed_mill', 'bakery',
+    'dairy_press', 'preserves_barrel', 'brewing_bar', 'loom', 'glassblower', 'foundry', 'smokehouse'
+  ));
 
 alter table public.islands
   add column if not exists production_storage jsonb not null default '{"barnTrough": {}, "coopFeeder": {}, "quarryCount": 0}',

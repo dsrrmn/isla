@@ -9,7 +9,7 @@ import { getAtlas } from '../../assets/atlas.ts'
 import * as sfx from '../../audio/sfx.ts'
 import { RESOURCES, type Resource } from '../../game/config/economy.ts'
 import { lookupDish } from '../../game/state/cooking.ts'
-import { sendDishSharedBroadcast } from '../../game/state/together.ts'
+import { sendDishShared } from '../../game/state/together.ts'
 import { dispatch, useIslaStore } from '../../game/state/useIslaStore.ts'
 import { Modal, PixelButton } from '../hud/ui.tsx'
 
@@ -95,7 +95,7 @@ export function FridgeModal({ onClose }: { onClose: () => void }) {
                   <PixelButton
                     onClick={async () => {
                       if (await dispatch({ type: 'shareDish', dishId, star, note: note.trim() })) {
-                        sendDishSharedBroadcast(def.name, note.trim())
+                        sendDishShared(def.name, note.trim())
                         sfx.sfxCoin()
                       }
                     }}
@@ -108,7 +108,7 @@ export function FridgeModal({ onClose }: { onClose: () => void }) {
                       onClick={async () => {
                         if (
                           await dispatch({
-                            type: 'serveDish',
+                            type: 'serveTableDish',
                             dishId,
                             star,
                             tableKey: `${t.x},${t.y}`,

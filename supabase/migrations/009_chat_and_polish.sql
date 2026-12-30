@@ -32,7 +32,9 @@ end $$;
 
 alter table public.island_helpers
   add constraint island_helpers_helper_type_check
-  check (helper_type in ('timber', 'crab', 'ranch_capybara', 'fisher_cat'));
+  check (helper_type in (
+    'timber', 'crab', 'ranch_capybara', 'fisher_cat', 'tinker_raccoon', 'sprout_frog', 'butcher_bear'
+  ));
 
 -- Shared pantry, gifted dishes, and table-served meals
 create table if not exists public.island_dishes (

@@ -4,7 +4,11 @@
  */
 import { art } from './pois.ts'
 
-const icon = (paint: Parameters<typeof art>[1]) => art(16, paint)
+type Painter = Parameters<Parameters<typeof art>[1]>[0] & {
+  px: (x: number, y: number, key: string) => void
+}
+const icon = (paint: (d: Painter) => void) =>
+  art(16, ({ rect, line }) => paint({ rect, line, px: (x, y, key) => rect(x, y, 1, 1, key) }))
 
 export const foodIcons = {
   // Skewers & Mains

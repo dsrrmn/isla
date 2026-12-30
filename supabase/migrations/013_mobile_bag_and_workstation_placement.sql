@@ -13,7 +13,7 @@ alter table public.island_crafting_queue
   add constraint island_crafting_queue_station_type_check
   check (station_type in (
     'sawmill', 'kiln', 'quarry', 'composter', 'hatchery', 'seed_mill', 'bakery',
-    'dairy_press', 'preserves_barrel', 'brewing_bar', 'loom', 'glassblower', 'foundry'
+    'dairy_press', 'preserves_barrel', 'brewing_bar', 'loom', 'glassblower', 'foundry', 'smokehouse'
   ));
 
 -- Include Prompt K workstations & extra stations in footprint collision check

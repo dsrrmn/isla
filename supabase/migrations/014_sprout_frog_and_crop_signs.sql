@@ -27,7 +27,9 @@ end $$;
 
 alter table public.island_helpers
   add constraint island_helpers_helper_type_check
-  check (helper_type in ('timber', 'crab', 'ranch_capybara', 'fisher_cat', 'tinker_raccoon', 'sprout_frog'));
+  check (helper_type in (
+    'timber', 'crab', 'ranch_capybara', 'fisher_cat', 'tinker_raccoon', 'sprout_frog', 'butcher_bear'
+  ));
 
 -- 16 tells the game that this file has run
 alter table public.islands alter column map_version set default 16;

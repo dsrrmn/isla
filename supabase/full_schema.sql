@@ -2625,7 +2625,10 @@ alter table public.island_decor
 alter table public.island_crafting_queue drop constraint if exists island_crafting_queue_station_type_check;
 alter table public.island_crafting_queue
   add constraint island_crafting_queue_station_type_check
-  check (station_type in ('sawmill', 'kiln', 'quarry', 'composter', 'hatchery', 'seed_mill', 'bakery'));
+  check (station_type in (
+    'sawmill', 'kiln', 'quarry', 'composter', 'hatchery', 'seed_mill', 'bakery',
+    'dairy_press', 'preserves_barrel', 'brewing_bar', 'loom', 'glassblower', 'foundry', 'smokehouse'
+  ));
 
 alter table public.islands
   add column if not exists production_storage jsonb not null default '{"barnTrough": {}, "coopFeeder": {}, "quarryCount": 0}',
@@ -4463,7 +4466,9 @@ end $$;
 
 alter table public.island_helpers
   add constraint island_helpers_helper_type_check
-  check (helper_type in ('timber', 'crab', 'ranch_capybara', 'fisher_cat'));
+  check (helper_type in (
+    'timber', 'crab', 'ranch_capybara', 'fisher_cat', 'tinker_raccoon', 'sprout_frog', 'butcher_bear'
+  ));
 
 -- Shared pantry, gifted dishes, and table-served meals
 create table if not exists public.island_dishes (
@@ -4743,7 +4748,9 @@ end $$;
 
 alter table public.island_helpers
   add constraint island_helpers_helper_type_check
-  check (helper_type in ('timber', 'crab', 'ranch_capybara', 'fisher_cat', 'tinker_raccoon'));
+  check (helper_type in (
+    'timber', 'crab', 'ranch_capybara', 'fisher_cat', 'tinker_raccoon', 'sprout_frog', 'butcher_bear'
+  ));
 
 -- Allow all 6 Step K workstations in island_crafting_queue
 alter table public.island_crafting_queue drop constraint if exists island_crafting_queue_station_type_check;
@@ -4751,7 +4758,7 @@ alter table public.island_crafting_queue
   add constraint island_crafting_queue_station_type_check
   check (station_type in (
     'sawmill', 'kiln', 'quarry', 'composter', 'hatchery', 'seed_mill', 'bakery',
-    'dairy_press', 'preserves_barrel', 'brewing_bar', 'loom', 'glassblower', 'foundry'
+    'dairy_press', 'preserves_barrel', 'brewing_bar', 'loom', 'glassblower', 'foundry', 'smokehouse'
   ));
 
 -- 12 tells the game that this file has run
@@ -5372,7 +5379,7 @@ alter table public.island_crafting_queue
   add constraint island_crafting_queue_station_type_check
   check (station_type in (
     'sawmill', 'kiln', 'quarry', 'composter', 'hatchery', 'seed_mill', 'bakery',
-    'dairy_press', 'preserves_barrel', 'brewing_bar', 'loom', 'glassblower', 'foundry'
+    'dairy_press', 'preserves_barrel', 'brewing_bar', 'loom', 'glassblower', 'foundry', 'smokehouse'
   ));
 
 -- Include Prompt K workstations & extra stations in footprint collision check
@@ -5635,7 +5642,9 @@ end $$;
 
 alter table public.island_helpers
   add constraint island_helpers_helper_type_check
-  check (helper_type in ('timber', 'crab', 'ranch_capybara', 'fisher_cat', 'tinker_raccoon', 'sprout_frog'));
+  check (helper_type in (
+    'timber', 'crab', 'ranch_capybara', 'fisher_cat', 'tinker_raccoon', 'sprout_frog', 'butcher_bear'
+  ));
 
 -- 16 tells the game that this file has run
 alter table public.islands alter column map_version set default 16;

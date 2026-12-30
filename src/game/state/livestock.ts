@@ -112,14 +112,14 @@ export function findSurplusAdult(
   now: number,
   caps: LivestockCaps,
   protectNamed: boolean,
-): Animal | null {
+): { id: string; animal: Animal } | null {
   for (const kind of ANIMAL_KINDS) {
-    const adults = Object.values(save.animals ?? {})
-      .filter((a) => a.kind === kind && !isBaby(a, now))
-      .sort((a, b) => a.born - b.born || a.id.localeCompare(b.id))
+    const adults = Object.entries(save.animals ?? {})
+      .filter(([, a]) => a.kind === kind && !isBaby(a, now))
+      .sort(([idA, a], [idB, b]) => a.born - b.born || idA.localeCompare(idB))
     if (adults.length <= caps[kind]) continue
-    const candidate = adults.find((a) => !protectNamed || !a.name?.trim())
-    if (candidate) return candidate
+    const match = adults.find(([, a]) => !protectNamed || !a.name?.trim())
+    if (match) return { id: match[0], animal: match[1] }
   }
   return null
 }
@@ -153,9 +153,9 @@ export function applyLivestockAction(
       if (!target) return null
       const nextAnimals = { ...save.animals }
       delete nextAnimals[target.id]
-      const drops: Cost = { ...BUTCHER_DROPS[target.kind] }
+      const drops: Cost = { ...BUTCHER_DROPS[target.animal.kind] }
       // Deterministic bonus drop scaling (+10% per level; at Lv.1-5 uses timestamp bucket)
-      const bonusKey = BUTCHER_BONUS_ITEM[target.kind]
+      const bonusKey = BUTCHER_BONUS_ITEM[target.animal.kind]
       const roll = Math.abs(Math.floor(now / 1000)) % 10
       if (roll < lvl) drops[bonusKey] = (drops[bonusKey] ?? 0) + 1
       return {
