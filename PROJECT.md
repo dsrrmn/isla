@@ -71,3 +71,6 @@ supabase/
     012_fix_tinker_and_clear_node.sql # Tinker Raccoon hire/perk/multi-pin, clear_node, Chest drops; run after 011
     013_mobile_bag_and_workstation_placement.sql # Step M workstation placement/move/queue/claim RPC fixes; run after 012
     014_sprout_frog_and_crop_signs.sql # Step N Sprout Frog helper, Crop Signs & assigned_crop; run after 013
+    015_livestock_butcher_appliances.sql # Step O Butcher Bear, Smokehouse, Fridge & Coffee Maker; run after 014
+    016_chicken_recipes.sql # 5 chicken recipes + unified gourmet dish RPC lookup; run after 015
+    017_coffee_drinks.sql # Americano & Caramel Macchiato + coffee_ready_drink; run after 016

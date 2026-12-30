@@ -80,6 +80,16 @@ export const RESOURCES = [
   { key: 'wildflowerSeeds', label: 'Wildflower Seeds', icon: 'icon_wildflower_seeds' },
   { key: 'obsidian', label: 'Obsidian', icon: 'icon_obsidian' },
   { key: 'crystal', label: 'Crystals', icon: 'icon_crystal' },
+  // Step O: livestock cuts, leather, feathers, and smoked goods
+  { key: 'rawBeef', label: 'Raw Beef', icon: 'icon_raw_beef' },
+  { key: 'rawPoultry', label: 'Raw Poultry', icon: 'icon_raw_poultry' },
+  { key: 'rawPork', label: 'Raw Pork', icon: 'icon_raw_pork' },
+  { key: 'leather', label: 'Leather', icon: 'icon_leather' },
+  { key: 'feathers', label: 'Feathers', icon: 'icon_feathers' },
+  { key: 'beefJerky', label: 'Beef Jerky', icon: 'icon_beef_jerky' },
+  { key: 'smokedBacon', label: 'Smoked Bacon', icon: 'icon_smoked_bacon' },
+  { key: 'smokedPoultry', label: 'Smoked Poultry', icon: 'icon_smoked_poultry' },
+  { key: 'curedLeather', label: 'Cured Leather', icon: 'icon_cured_leather' },
   // earned only from co-op events
   { key: 'heartGems', label: 'Heart Gems', icon: 'icon_heart_gem' },
 ] as const

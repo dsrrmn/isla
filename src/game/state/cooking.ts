@@ -15,8 +15,9 @@ import {
   type FoodBuffKind,
 } from '../config/cooking.ts'
 import { GOURMET_DISHES } from '../config/workstations.ts'
+import { COFFEE_DRINKS } from './livestock.ts'
 
-export const ALL_DISHES = [...Object.values(DISH_BY_ID), ...GOURMET_DISHES] as DishDef[]
+export const ALL_DISHES = [...Object.values(DISH_BY_ID), ...GOURMET_DISHES, ...COFFEE_DRINKS] as DishDef[]
 const ALL_DISH_BY_ID = Object.fromEntries(ALL_DISHES.map((d) => [d.id, d])) as Record<string, DishDef>
 export const lookupDish = (id: string): DishDef | undefined => ALL_DISH_BY_ID[id]
 import {
@@ -64,6 +65,8 @@ export const defaultHelperPerks = (): HelperPerks => ({
   tinkerAuto: true,
   frogPlant: true,
   frogWater: true,
+  butcherCull: true,
+  butcherProtectNamed: true,
 })
 
 export type ExtraHelperAndCookingAction =
@@ -151,7 +154,7 @@ export function applyExtraHelpersAndCooking(
       return {
         ...paid,
         extraHelpers: {
-          ...(paid.extraHelpers ?? { capybara: 0, fisher_cat: 0, tinker_raccoon: 0, sprout_frog: 0 }),
+          ...(paid.extraHelpers ?? { capybara: 0, fisher_cat: 0, tinker_raccoon: 0, sprout_frog: 0, butcher_bear: 0 }),
           [action.id]: current + 1,
         },
         extraHelperSince: nextSince,

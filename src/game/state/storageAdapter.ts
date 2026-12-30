@@ -125,7 +125,10 @@ interface ServerState {
     /** missing until 006_fishing_rods.sql has run */
     pool_stock?: Record<string, number>
     /** missing until 008_helpers_and_cooking.sql has run */
-    extra_helpers?: { capybara: number; fisher_cat: number; tinker_raccoon?: number; sprout_frog?: number }
+    extra_helpers?: { capybara: number; fisher_cat: number; tinker_raccoon?: number; sprout_frog?: number; butcher_bear?: number }
+    livestock_caps?: { cow: number; chicken: number; pig: number }
+    coffee_ready?: boolean
+    coffee_ready_drink?: string | null
     extra_helper_since?: { capybara?: number; fisher_cat?: number }
     extra_helper_banked?: { capybara?: number; fisher_cat?: number }
     helper_perks?: HelperPerks
@@ -169,7 +172,7 @@ function toSave(state: ServerState): SaveData {
   const { island } = state
   // old coordinates would scatter stations and plots across the new map
   if (
-    island.map_version !== 16 ||
+    island.map_version !== 17 ||
     island.cabin_built === undefined ||
     !island.animals ||
     !island.production_storage ||
@@ -217,7 +220,11 @@ function toSave(state: ServerState): SaveData {
     fisher_cat: island.extra_helpers.fisher_cat ?? 0,
     tinker_raccoon: island.extra_helpers.tinker_raccoon ?? 0,
     sprout_frog: island.extra_helpers.sprout_frog ?? 0,
+    butcher_bear: island.extra_helpers.butcher_bear ?? 0,
   }
+  save.livestockCaps = island.livestock_caps ?? { cow: 4, chicken: 6, pig: 4 }
+  save.coffeeReady = Boolean(island.coffee_ready)
+  save.coffeeReadyDrink = island.coffee_ready_drink ?? null
   save.extraHelperSince = {
     capybara: island.extra_helper_since?.capybara ? local(island.extra_helper_since.capybara) : Date.now(),
     fisher_cat: island.extra_helper_since?.fisher_cat ? local(island.extra_helper_since.fisher_cat) : Date.now(),
@@ -474,6 +481,16 @@ export function createSupabaseAdapter(client: SupabaseClient) {
       }
       case 'runSproutFrogCycle':
         return ['run_sprout_frog_cycle']
+      case 'setLivestockCaps':
+        return ['set_livestock_caps', { p_caps: action.caps }]
+      case 'runButcherCycle':
+        return ['run_butcher_bear_cycle']
+      case 'eatDishChilled':
+        return ['eat_dish_chilled', { p_dish: action.dishId, p_star: action.star }]
+      case 'brewCoffee':
+        return ['brew_or_claim_coffee', { p_op: 'brew', p_drink: action.drink ?? 'fresh_coffee' }]
+      case 'claimCoffee':
+        return ['brew_or_claim_coffee', { p_op: 'claim', p_drink: null }]
       case 'sellGood':
         return ['sell_good', { p_item: action.item, p_amount: action.amount }]
       case 'applyItemToTile':

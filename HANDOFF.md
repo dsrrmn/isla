@@ -1,6 +1,6 @@
 # HANDOFF.md
 
-## Status: Update Step N implemented (2026-12-28)
+## Status: Update Step O implemented (2026-12-29)
 
 The world is a 64x64 archipelago (256 plots) with translucent mist fog, viewport culling, 2x-4x zoom and a
 minimap. Step B added 14 lootable caches, 9 repairable structures, 3 blueprint decor items and a
@@ -38,13 +38,17 @@ and fixed Prompt K workstation placement/move/queue/claim RPCs (`013_mobile_bag_
 Step N added the **Sprout Frog** farming helper (`sprout_frog_0/1`, `sprout_frog_water`, `Auto-Plant` /
 `Auto-Water` perks), craftable **Crop Signs** (`crop_sign`, orthogonal flood-fill patch resolution with
 nearest-sign tie-breaking and dynamic plaque icon), a unified top HUD overlay flex row fixing mobile
-badge overlap, and `014_sprout_frog_and_crop_signs.sql` (GAMEPLAY.md 4o). Two private accounts share one island.
+badge overlap, and `014_sprout_frog_and_crop_signs.sql` (GAMEPLAY.md 4o). Step O added the **Butcher Bear**
+livestock population control helper (per-species caps `2..20`, `Auto-Cull` / `Protect Named` toggles),
+**Smokehouse** (`32x16`, 4 smoked/cured recipes, animated smoke), 4 hearty meat dishes, functional Cabin
+**Retro Fridge** (`Chilled Pantry`, `+15%` buff duration) and **Coffee Maker** (`Fresh Island Coffee` +
+Together Mode partner cup + steam), and `015_livestock_butcher_appliances.sql` (GAMEPLAY.md 4p). Two private accounts share one island.
 
 ## Upgrading an existing database
 
-**In the SQL Editor paste and run `supabase/full_schema.sql` (generated from `001`–`014`,
+**In the SQL Editor paste and run `supabase/full_schema.sql` (generated from `001`–`015`,
 pre-filled with both account UIDs), OR run `001_init.sql` through
-`014_sprout_frog_and_crop_signs.sql` in order. Then reload both devices.** `map_version` is now `16`.
+`015_livestock_butcher_appliances.sql` in order. Then reload both devices.** `map_version` is now `17`.
 
 001 upgrades older islands once: decor standing where a POI now is gets removed and refunded, a
 station there moves back towards its starting spot, and a pre-Step A island moves to the 64x64

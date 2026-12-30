@@ -59,6 +59,10 @@ export const SELLABLE_GOODS: Partial<Record<Resource, number>> = {
   islandHash: 75,
   berryTart: 90,
   truffleFlatbread: 110,
+  curedLeather: 95,
+  beefJerky: 48,
+  smokedBacon: 50,
+  smokedPoultry: 44,
 }
 
 export const SELLABLE_GOOD_IDS = Object.keys(SELLABLE_GOODS) as Resource[]

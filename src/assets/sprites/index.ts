@@ -5,6 +5,7 @@ import { fishingIcons, fishingProps } from './fishing.ts'
 import { foodIcons } from './food.ts'
 import { helpers } from './helpers.ts'
 import { expandedRecipeIcons } from './expandedRecipes.ts'
+import { stepOBuildings, stepOIcons } from './stepO.ts'
 import { workstationBuildings, workstationIcons } from './workstations.ts'
 import { cabinExterior, cabinIcons, indoorDecor } from './indoorDecor.ts'
 import { landmarks } from './landmarks.ts'
@@ -21,7 +22,7 @@ export const spriteSheets = {
   helpers,
   landmarks: { ...landmarks, ...cabinExterior },
   indoor: indoorDecor,
-  structures: { ...structures, ...blueprintSprites, ...farmStructures, ...productionBuildings, ...workstationBuildings },
+  structures: { ...structures, ...blueprintSprites, ...farmStructures, ...productionBuildings, ...workstationBuildings, ...stepOBuildings },
   farm,
   animals,
   fishing: fishingProps,
@@ -29,6 +30,6 @@ export const spriteSheets = {
   avatarsMale,
   avatarsFemale,
   hats,
-  uiIcons: { ...uiIcons, ...cabinIcons, ...farmIcons, ...productionIcons, ...fishingIcons, ...foodIcons, ...workstationIcons, ...expandedRecipeIcons },
+  uiIcons: { ...uiIcons, ...cabinIcons, ...farmIcons, ...productionIcons, ...fishingIcons, ...foodIcons, ...workstationIcons, ...expandedRecipeIcons, ...stepOIcons },
   uiFrames,
 }

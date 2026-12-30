@@ -75,6 +75,15 @@ alter table public.island_helpers
   add constraint island_helpers_helper_type_check
   check (helper_type in ('timber', 'crab', 'ranch_capybara', 'fisher_cat', 'tinker_raccoon'));
 
+-- Allow all 6 Step K workstations in island_crafting_queue
+alter table public.island_crafting_queue drop constraint if exists island_crafting_queue_station_type_check;
+alter table public.island_crafting_queue
+  add constraint island_crafting_queue_station_type_check
+  check (station_type in (
+    'sawmill', 'kiln', 'quarry', 'composter', 'hatchery', 'seed_mill', 'bakery',
+    'dairy_press', 'preserves_barrel', 'brewing_bar', 'loom', 'glassblower', 'foundry'
+  ));
+
 -- 12 tells the game that this file has run
 alter table public.islands alter column map_version set default 12;
 update public.islands set map_version = 12 where map_version = 11;

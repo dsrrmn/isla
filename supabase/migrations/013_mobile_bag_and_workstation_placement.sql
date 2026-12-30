@@ -7,6 +7,15 @@
 alter table public.islands alter column map_version set default 15;
 update public.islands set map_version = 15 where map_version = 14;
 
+-- Allow all 6 Step K workstations in island_crafting_queue
+alter table public.island_crafting_queue drop constraint if exists island_crafting_queue_station_type_check;
+alter table public.island_crafting_queue
+  add constraint island_crafting_queue_station_type_check
+  check (station_type in (
+    'sawmill', 'kiln', 'quarry', 'composter', 'hatchery', 'seed_mill', 'bakery',
+    'dairy_press', 'preserves_barrel', 'brewing_bar', 'loom', 'glassblower', 'foundry'
+  ));
+
 -- Include Prompt K workstations & extra stations in footprint collision check
 create or replace function public.isla_on_production(
   p_island uuid, p_x int, p_y int, p_moving uuid default null) returns boolean

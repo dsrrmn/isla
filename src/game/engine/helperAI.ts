@@ -54,9 +54,11 @@ export function createHelper(id: AnyHelperId, world: World): HelperActor {
             ? 'Managing Stations'
             : id === 'sprout_frog'
               ? 'Tending Crops'
-              : id === 'timber'
-                ? 'Gathering Wood'
-                : 'Mining Stone',
+              : id === 'butcher_bear'
+                ? 'Checking Pens'
+                : id === 'timber'
+                  ? 'Gathering Wood'
+                  : 'Mining Stone',
   }
 }
 
@@ -221,6 +223,25 @@ export function stepHelper(
         helper.node = null
         helper.spot = pick
         helper.status = pick.label
+        helper.path = path
+        helper.mode = 'out'
+      } else {
+        helper.status = 'Resting at Chest'
+        helper.timer = REST_TIME
+      }
+      return null
+    }
+    if (helper.id === 'butcher_bear') {
+      const animals = world.herd.actors.filter(
+        (a) => Math.abs(a.x - chest.x) <= RANGE && Math.abs(a.y - chest.y) <= RANGE,
+      )
+      const pick = animals.length ? animals[Math.floor(random() * animals.length)] : null
+      const target = pick ? { x: Math.round(pick.x), y: Math.round(pick.y) } : chest
+      const path = world.route(helper, beside(target))
+      if (path) {
+        helper.node = null
+        helper.spot = target
+        helper.status = pick ? 'Checking Pens' : 'Resting at Chest'
         helper.path = path
         helper.mode = 'out'
       } else {

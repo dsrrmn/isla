@@ -114,6 +114,8 @@ export interface EngineOptions {
   onTimberArrive?: (at: Point) => void
   /** fired when Sprout Frog arrives beside farmland to harvest/replant/water */
   onFrogArrive?: () => void
+  /** fired when Butcher Bear arrives beside a surplus adult animal */
+  onButcherArrive?: () => void
   /** a finished tap that the UI may care about; null dismisses popovers */
   onTap: (target: TapTarget) => void
 }
@@ -152,6 +154,7 @@ const HELPER_ART: Record<
   | ['fisher_cat_0', 'fisher_cat_1']
   | ['tinker_raccoon_0', 'tinker_raccoon_1']
   | ['sprout_frog_0', 'sprout_frog_1']
+  | ['butcher_bear_0', 'butcher_bear_1']
 > = {
   timber: ['timber_spirit_0', 'timber_spirit_1'],
   crab: ['crab_miner_0', 'crab_miner_1'],
@@ -159,6 +162,7 @@ const HELPER_ART: Record<
   fisher_cat: ['fisher_cat_0', 'fisher_cat_1'],
   tinker_raccoon: ['tinker_raccoon_0', 'tinker_raccoon_1'],
   sprout_frog: ['sprout_frog_0', 'sprout_frog_1'],
+  butcher_bear: ['butcher_bear_0', 'butcher_bear_1'],
 }
 
 const PARTICLES: Record<NodeKind, string[]> = {
@@ -237,7 +241,7 @@ interface Popup {
 }
 
 export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) {
-  const { atlas, getState, onEvent, onFishing, onTinkerArrive, onTimberArrive, onFrogArrive, onTap } = options
+  const { atlas, getState, onEvent, onFishing, onTinkerArrive, onTimberArrive, onFrogArrive, onButcherArrive, onTap } = options
   const context = canvas.getContext('2d')
   if (!context) throw new Error('2D canvas is not available')
   const ctx: CanvasRenderingContext2D = context
@@ -1194,6 +1198,10 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
       (save.productionJobs?.[id] ?? []).filter((t): t is number => t !== null),
     )
     const times = [...jobs.map((j) => j.endsAt), ...legacyTimes]
+    if (b.id === 'smokehouse' && times.some((t) => t > now)) {
+      const frameKey = (Math.floor(time * 2) & 1) === 0 ? 'smokehouse_0' : 'smokehouse_1'
+      turnedSprite(atlas.structures, frameKey, atlas.structures[frameKey], b.rot, x, y)
+    }
     if (times.some((t) => t > now)) smoke(x + def.w * 8, y + 1)
     if (times.some((t) => t <= now)) {
       const bob = Math.floor(time * 3) & 1
@@ -1337,6 +1345,12 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
       // rugs lie under everything and wall items hang behind it
       const depth = layer === 'rug' ? -2 : layer === 'wall' ? -1 : y + h - 1
       items.push({ depth, paint: () => turnedSprite(atlas.indoor, id, art(id), rot, x * TILE, y * TILE) })
+      if (id === 'coffee_maker' && save.coffeeReady) {
+        items.push({
+          depth: y + h,
+          paint: () => smoke(x * TILE + Math.round((w * TILE) / 2), y * TILE + 2),
+        })
+      }
       if (id === 'wooden_table') {
         const served = save.tableDishes?.[`${x},${y}`]
         const dishDef = served && DISH_BY_ID[served.dishId]
@@ -1903,6 +1917,7 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions) 
           if (helper.id === 'tinker_raccoon') onTinkerArrive?.()
           else if (helper.id === 'timber') onTimberArrive?.({ x: target.x, y: target.y })
           else if (helper.id === 'sprout_frog') onFrogArrive?.()
+          else if (helper.id === 'butcher_bear') onButcherArrive?.()
         }
       }
       if (node) {

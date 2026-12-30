@@ -64,6 +64,8 @@ import { HoldSlot } from './HoldSlot.tsx'
 import { Minimap } from './Minimap.tsx'
 import { BagModal } from '../modals/BagModal.tsx'
 import { CropSignModal } from '../modals/CropSignModal.tsx'
+import { FridgeModal } from '../modals/FridgeModal.tsx'
+import { CoffeeModal } from '../modals/CoffeeModal.tsx'
 import { BlueprintModal, RepairModal } from '../modals/PoiModal.tsx'
 import { CookingModal } from '../modals/CookingModal.tsx'
 import { ProductionModal } from '../modals/ProductionModal.tsx'
@@ -225,6 +227,8 @@ export function IslandStage({
   const [building, setBuilding] = useState<{ id: PlaceableBuildingId; uid: string; x: number; y: number } | null>(null)
   const [cookingLevel, setCookingLevel] = useState<number | null>(null)
   const [cropSignKey, setCropSignKey] = useState<string | null>(null)
+  const [fridgeOpen, setFridgeOpen] = useState(false)
+  const [coffeeOpen, setCoffeeOpen] = useState(false)
   const [bagOpen, setBagOpen] = useState(false)
   const muted = useSyncExternalStore(sfx.subscribeMuted, sfx.isMuted)
   const anyFood = (save.foodBuffs ?? []).some((b) => b.endsAt > Date.now())
@@ -469,6 +473,8 @@ export function IslandStage({
         }
         else if (event.target === 'sign') setSignOpen(true)
         else if (event.target === 'stove') setCookingLevel(1)
+        else if (event.target === 'fridge') setFridgeOpen(true)
+        else if (event.target === 'coffee') setCoffeeOpen(true)
         else if (event.target.startsWith('tableDish:')) {
           const tableKey = event.target.slice(10)
           void dispatch({ type: 'eatTableDish', tableKey }).then((ok) => {
@@ -520,6 +526,14 @@ export function IslandStage({
         const cur = getIslaState()
         if ((cur.extraHelpers?.sprout_frog ?? 0) > 0) {
           void dispatch({ type: 'runSproutFrogCycle' })
+        }
+      },
+      onButcherArrive() {
+        const cur = getIslaState()
+        if ((cur.extraHelpers?.butcher_bear ?? 0) > 0 && cur.helperPerks?.butcherCull !== false) {
+          void dispatch({ type: 'runButcherCycle' }).then((ok) => {
+            if (ok) sfx.sfxChop()
+          })
         }
       },
       onFishing(ev: FishingEvent) {
@@ -976,6 +990,8 @@ export function IslandStage({
       )}
       {bagOpen && <BagModal onClose={() => setBagOpen(false)} />}
       {cropSignKey && <CropSignModal signKey={cropSignKey} onClose={() => setCropSignKey(null)} />}
+      {fridgeOpen && <FridgeModal onClose={() => setFridgeOpen(false)} />}
+      {coffeeOpen && <CoffeeModal onClose={() => setCoffeeOpen(false)} />}
       {cookingLevel !== null && (
         <CookingModal stationLevel={cookingLevel} onClose={() => setCookingLevel(null)} />
       )}

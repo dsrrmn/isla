@@ -129,4 +129,85 @@ export const foodIcons = {
     rect(9, 5, 2, 2, 'L')
     rect(7, 2, 2, 1, 'Y')
   }),
+  // Step O+ chicken dishes (16x16, locked 20-color palette)
+  dish_chicken_pastil: icon(({ rect, px }) => {
+    rect(2, 6, 12, 7, 'K')
+    rect(3, 7, 10, 5, 'F')
+    rect(4, 6, 8, 3, 'G')
+    rect(5, 7, 6, 3, 'S')
+    rect(6, 8, 4, 2, 'D')
+    px(6, 7, 'B')
+    px(9, 8, 'B')
+    px(4, 9, 'L')
+  }),
+  dish_fried_chicken: icon(({ rect, px }) => {
+    rect(2, 8, 12, 5, 'K')
+    rect(3, 9, 10, 3, 'W')
+    rect(4, 5, 5, 5, 'K')
+    rect(5, 6, 3, 3, 'O')
+    px(6, 6, 'Y')
+    rect(8, 6, 5, 4, 'K')
+    rect(9, 7, 3, 2, 'D')
+    px(10, 7, 'O')
+    px(11, 10, 'W')
+  }),
+  dish_coconut_chicken: icon(({ rect, px }) => {
+    rect(2, 7, 12, 6, 'K')
+    rect(3, 8, 10, 4, 'R')
+    rect(3, 6, 10, 3, 'W')
+    rect(4, 7, 8, 2, 'S')
+    rect(5, 7, 3, 2, 'D')
+    rect(9, 7, 2, 2, 'Y')
+    px(6, 5, 'G')
+    px(9, 4, 'M')
+  }),
+  dish_cheesy_chicken: icon(({ rect, px }) => {
+    rect(2, 6, 12, 7, 'K')
+    rect(3, 7, 10, 5, 'A')
+    rect(4, 7, 8, 4, 'Y')
+    rect(5, 8, 3, 2, 'O')
+    rect(8, 7, 3, 2, 'B')
+    px(6, 7, 'W')
+    px(10, 9, 'D')
+    px(7, 4, 'M')
+  }),
+  dish_truffle_roast: icon(({ rect, px }) => {
+    rect(1, 9, 14, 4, 'K')
+    rect(2, 10, 12, 2, 'W')
+    rect(3, 5, 10, 5, 'K')
+    rect(4, 6, 8, 4, 'B')
+    rect(5, 6, 6, 2, 'O')
+    px(6, 6, 'Y')
+    px(8, 8, 'E')
+    px(3, 8, 'W')
+    px(12, 8, 'W')
+    px(5, 9, 'G')
+    px(10, 9, 'L')
+  }),
+  // Coffee Maker drinks (16x16, locked 20-color palette)
+  dish_americano: icon(({ rect, px }) => {
+    rect(4, 6, 7, 7, 'K')
+    rect(5, 7, 5, 5, 'R')
+    rect(5, 7, 5, 2, 'K')
+    rect(5, 8, 5, 1, 'E')
+    rect(11, 7, 2, 4, 'K')
+    px(11, 8, 'R')
+    px(11, 9, 'R')
+    px(6, 4, 'M')
+    px(8, 3, 'W')
+    px(7, 2, 'M')
+  }),
+  dish_caramel_macchiato: icon(({ rect, px }) => {
+    rect(4, 4, 8, 10, 'K')
+    rect(5, 5, 6, 8, 'W')
+    rect(5, 5, 6, 2, 'Y')
+    rect(5, 7, 6, 2, 'S')
+    rect(5, 9, 6, 2, 'B')
+    rect(5, 11, 6, 2, 'E')
+    px(6, 5, 'O')
+    px(9, 5, 'O')
+    px(7, 6, 'D')
+    px(8, 2, 'C')
+    px(9, 3, 'W')
+  }),
 }

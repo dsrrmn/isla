@@ -50,6 +50,11 @@ export interface DishDef {
     | 'food_melon_cooler'
     | 'food_coconut_coffee'
     | 'food_halo_halo'
+    | 'dish_chicken_pastil'
+    | 'dish_fried_chicken'
+    | 'dish_coconut_chicken'
+    | 'dish_cheesy_chicken'
+    | 'dish_truffle_roast'
   cost: Cost
   minutes: number
   buffLabel: string
@@ -227,6 +232,68 @@ export const DISHES: readonly DishDef[] = [
       { kind: 'critWindow', bonus: 0.25 },
     ],
     coins: 150,
+  },
+  // Chicken-focused dishes (strictly zero mangoes, zero ampalaya, zero string beans)
+  {
+    id: 'chicken_pastil',
+    name: 'Chicken Pastil',
+    category: 'Skewers & Mains',
+    icon: 'dish_chicken_pastil',
+    cost: { rawPoultry: 2, wheat: 2, charcoal: 1 },
+    minutes: 25,
+    buffLabel: '+25% speed & +20% growth',
+    effects: [
+      { kind: 'moveSpeed', bonus: 0.25 },
+      { kind: 'growthSpeed', bonus: 0.2 },
+    ],
+    coins: 135,
+  },
+  {
+    id: 'fried_chicken',
+    name: 'Crispy Fried Chicken',
+    category: 'Skewers & Mains',
+    icon: 'dish_fried_chicken',
+    cost: { rawPoultry: 2, flour: 2, egg: 1 },
+    minutes: 25,
+    buffLabel: '+35% swing & +15% crit ring',
+    effects: [
+      { kind: 'swingSpeed', bonus: 0.35 },
+      { kind: 'critWindow', bonus: 0.15 },
+    ],
+    coins: 150,
+  },
+  {
+    id: 'coconut_chicken',
+    name: 'Coconut Chicken Curry',
+    category: 'Skewers & Mains',
+    icon: 'dish_coconut_chicken',
+    cost: { rawPoultry: 2, coconuts: 2, potato: 1 },
+    minutes: 25,
+    buffLabel: '+35% double-drop chance',
+    effects: [{ kind: 'doubleDrop', bonus: 0.35 }],
+    coins: 145,
+  },
+  {
+    id: 'cheesy_chicken',
+    name: 'Cheesy Chicken Bake',
+    category: 'Baked Goods',
+    icon: 'dish_cheesy_chicken',
+    cost: { smokedPoultry: 2, agedCheese: 1, butter: 1, wheat: 1 },
+    minutes: 25,
+    buffLabel: '+35% station craft speed',
+    effects: [{ kind: 'craftSpeed', bonus: 0.35 }],
+    coins: 165,
+  },
+  {
+    id: 'truffle_roast',
+    name: 'Truffle Roast Chicken',
+    category: 'Skewers & Mains',
+    icon: 'dish_truffle_roast',
+    cost: { rawPoultry: 2, truffle: 1, butter: 1, charcoal: 1 },
+    minutes: 25,
+    buffLabel: '2x manual harvest yield',
+    effects: [{ kind: 'manualYield', bonus: 1.0 }],
+    coins: 195,
   },
 ]
 

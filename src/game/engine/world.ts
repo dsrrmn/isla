@@ -112,6 +112,8 @@ export type Visit =
   | 'doormat'
   | 'radio'
   | 'stove'
+  | 'fridge'
+  | 'coffee'
   | `tableDish:${string}`
   /** a fished-out spot, with Fish Fry in hand */
   | `restock:${number},${number}`
@@ -588,6 +590,10 @@ export class World {
       this.visit('radio', [{ x, y }], 1)
     } else if (item?.id === 'kitchen_stove') {
       this.visit('stove', [{ x, y }], 1)
+    } else if (item?.id === 'retro_fridge') {
+      this.visit('fridge', [{ x, y }], 1)
+    } else if (item?.id === 'coffee_maker') {
+      this.visit('coffee', [{ x, y }], 1)
     } else if (item?.id === 'wooden_table' && this.save?.tableDishes?.[`${item.x},${item.y}`]) {
       this.visit(`tableDish:${item.x},${item.y}`, footprint(item.id, item.x, item.y, item.rot), 1)
     } else {

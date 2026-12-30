@@ -180,6 +180,7 @@ function ProductionSection({ mode, onMode }: { mode: BuildMode; onMode: (mode: B
     'loom',
     'glassblower',
     'foundry',
+    'smokehouse',
   ]
   return (
     <>

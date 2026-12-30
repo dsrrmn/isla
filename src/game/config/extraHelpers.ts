@@ -50,6 +50,16 @@ export const EXTRA_HELPERS = {
     sprite: 'sprout_frog_0' as const,
     statusIdle: 'Tending Crops',
   },
+  butcher_bear: {
+    name: 'Butcher Bear',
+    role: 'Population Control',
+    perkLabel: 'Culls unnamed surplus adult animals above cap into Chest cuts & leather.',
+    rates: [10, 20, 30, 40, 50],
+    hire: { planks: 24, cutStone: 18, wood: 30 } as Cost,
+    upgrade: (level: number): Cost => ({ planks: 10 * level, cutStone: 8 * level }),
+    sprite: 'butcher_bear_0' as const,
+    statusIdle: 'Checking Pens',
+  },
 } as const
 
 export type ExtraHelperId = keyof typeof EXTRA_HELPERS
@@ -63,3 +73,5 @@ export type HelperPerkKey =
   | 'tinkerAuto'
   | 'frogPlant'
   | 'frogWater'
+  | 'butcherCull'
+  | 'butcherProtectNamed'

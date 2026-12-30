@@ -77,6 +77,14 @@ import { applyFishing, type FishingAction } from './fishing.ts'
 import { applyStationOrUproot, type StationInstanceAction, type StationJobSlot } from './stations.ts'
 import { applyExpandedAction, type ExpandedAction } from './expandedRecipes.ts'
 import { runSproutFrogCycle, type CropSignAction } from './cropSigns.ts'
+import {
+  applyLivestockAction,
+  clampCap,
+  DEFAULT_LIVESTOCK_CAPS,
+  type LivestockAction,
+  type LivestockCaps,
+} from './livestock.ts'
+import { lookupDish } from './cooking.ts'
 import { EXTRA_HELPERS } from '../config/extraHelpers.ts'
 import {
   applyExtraHelpersAndCooking,
@@ -203,7 +211,10 @@ export interface SaveData {
   stationLevels?: Record<string, number>
   stationJobs?: Record<string, (StationJobSlot | null)[]>
   /** Step I: extra helpers, perk toggles, cooking mastery, shared pantry & table dishes */
-  extraHelpers?: { capybara: number; fisher_cat: number; tinker_raccoon?: number; sprout_frog?: number }
+  extraHelpers?: { capybara: number; fisher_cat: number; tinker_raccoon?: number; sprout_frog?: number; butcher_bear?: number }
+  livestockCaps?: LivestockCaps
+  coffeeReady?: boolean
+  coffeeReadyDrink?: string | null
   /** Step N: assigned crop key per crop_sign tileKey */
   cropSigns?: Record<string, keyof typeof FARM_CROPS>
   /** Accrual tracking for Ranch Capybara & Fisher Cat Harvest Chest drops */
@@ -228,6 +239,7 @@ export type Action =
   | ExtraHelperAndCookingAction
   | ExpandedAction
   | CropSignAction
+  | LivestockAction
   | { type: 'gather'; batch: Cost }
   /** a finite node was emptied */
   | { type: 'breakNode' | 'removeNode'; x: number; y: number }
@@ -303,7 +315,10 @@ export const defaultSave = (): SaveData => ({
   buffs: emptyBuffs(),
   stationLevels: {},
   stationJobs: {},
-  extraHelpers: { capybara: 0, fisher_cat: 0, tinker_raccoon: 0, sprout_frog: 0 },
+  extraHelpers: { capybara: 0, fisher_cat: 0, tinker_raccoon: 0, sprout_frog: 0, butcher_bear: 0 },
+  livestockCaps: { ...DEFAULT_LIVESTOCK_CAPS },
+  coffeeReady: false,
+  coffeeReadyDrink: null,
   cropSigns: {},
   extraHelperSince: {},
   extraHelperBanked: {},
@@ -611,6 +626,12 @@ export function applyAction(save: SaveData, action: Action, now: number): SaveDa
     }
     case 'runSproutFrogCycle':
       return runSproutFrogCycle(save, now)
+    case 'setLivestockCaps':
+    case 'runButcherCycle':
+    case 'eatDishChilled':
+    case 'brewCoffee':
+    case 'claimCoffee':
+      return applyLivestockAction(save, action, now, lookupDish)
     case 'hireOrUpgradeExtra':
     case 'setHelperPerk':
     case 'cookDish':
@@ -1064,7 +1085,15 @@ export function parseSave(raw: string | null, now: number): SaveData {
     fisher_cat: Math.floor(number(data.extraHelpers?.fisher_cat, 0, 5, 0)),
     tinker_raccoon: Math.floor(number(data.extraHelpers?.tinker_raccoon, 0, 5, 0)),
     sprout_frog: Math.floor(number(data.extraHelpers?.sprout_frog, 0, 5, 0)),
+    butcher_bear: Math.floor(number(data.extraHelpers?.butcher_bear, 0, 5, 0)),
   }
+  base.livestockCaps = {
+    cow: clampCap(number(data.livestockCaps?.cow, 2, 20, DEFAULT_LIVESTOCK_CAPS.cow)),
+    chicken: clampCap(number(data.livestockCaps?.chicken, 2, 20, DEFAULT_LIVESTOCK_CAPS.chicken)),
+    pig: clampCap(number(data.livestockCaps?.pig, 2, 20, DEFAULT_LIVESTOCK_CAPS.pig)),
+  }
+  base.coffeeReady = Boolean(data.coffeeReady)
+  base.coffeeReadyDrink = typeof data.coffeeReadyDrink === 'string' ? data.coffeeReadyDrink : null
   base.cropSigns = data.cropSigns && typeof data.cropSigns === 'object' ? { ...data.cropSigns } : {}
   base.extraHelperSince = {
     capybara: typeof data.extraHelperSince?.capybara === 'number' ? data.extraHelperSince.capybara : now,

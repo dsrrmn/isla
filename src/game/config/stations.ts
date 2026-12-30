@@ -66,5 +66,6 @@ export const ITEM_TAGS: Record<string, string> = {
   loom: 'Weaves cloth and sturdy rope',
   glassblower: 'Kilns glass panes & starlight glass',
   foundry: 'Smelts iron ingots, nails & steel',
+  smokehouse: 'Smokes meat & cures leather',
   island_cabin: 'Home for two with interior',
 }

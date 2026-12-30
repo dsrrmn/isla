@@ -31,6 +31,7 @@ export type WorkstationId =
   | 'loom'
   | 'glassblower'
   | 'foundry'
+  | 'smokehouse'
 
 export interface WorkstationDef {
   name: string
@@ -97,6 +98,15 @@ export const WORKSTATIONS: Record<WorkstationId, WorkstationDef> = {
     cozy: 12,
     cost: { cutStone: 22, ironOre: 8, wood: 14 } as Cost,
   },
+  smokehouse: {
+    name: 'Smokehouse',
+    description: 'Smokes cuts into jerky, bacon, poultry, and cured leather.',
+    stationType: 'smokehouse',
+    w: 2,
+    h: 1,
+    cozy: 10,
+    cost: { planks: 18, cutStone: 12, wood: 16 } as Cost,
+  },
 }
 
 export const WORKSTATION_IDS = Object.keys(WORKSTATIONS) as WorkstationId[]
@@ -133,6 +143,11 @@ export const WORKSTATION_RECIPES: Record<string, WorkstationRecipeDef> = {
   smelt_ingots: { label: 'Iron Ingots', station: 'foundry', input: { ironOre: 6, wood: 4 }, output: { ironIngot: 2 }, seconds: 75 },
   forge_nails: { label: 'Iron Nails', station: 'foundry', input: { ironIngot: 2 }, output: { ironNails: 4 }, seconds: 45 },
   forge_steel: { label: 'Forged Steel', station: 'foundry', input: { ironIngot: 4, stone: 4 }, output: { forgedSteel: 1 }, seconds: 180 },
+  // Smokehouse (Step O)
+  smoke_jerky: { label: 'Beef Jerky', station: 'smokehouse', input: { rawBeef: 2, charcoal: 1 }, output: { beefJerky: 2 }, seconds: 60 },
+  smoke_bacon: { label: 'Smoked Bacon', station: 'smokehouse', input: { rawPork: 2, charcoal: 1 }, output: { smokedBacon: 2 }, seconds: 60 },
+  smoke_poultry: { label: 'Smoked Poultry', station: 'smokehouse', input: { rawPoultry: 2, wood: 1 }, output: { smokedPoultry: 2 }, seconds: 50 },
+  cure_leather: { label: 'Cured Leather', station: 'smokehouse', input: { leather: 2, sturdyRope: 1 }, output: { curedLeather: 1 }, seconds: 75 },
 }
 
 export const WORKSTATION_RECIPE_IDS = Object.keys(WORKSTATION_RECIPES)
@@ -185,5 +200,59 @@ export const GOURMET_DISHES: readonly (Omit<DishDef, 'icon'> & { icon: string })
       { kind: 'critWindow', bonus: 0.2 },
     ],
     coins: 155,
+  },
+  // Step O meat dishes (strictly zero mangoes, zero ampalaya, zero string beans)
+  {
+    id: 'adobo',
+    name: 'Island Chicken Adobo',
+    category: 'Skewers & Mains',
+    icon: 'dish_adobo',
+    cost: { rawPoultry: 2, charcoal: 1, wood: 1 },
+    minutes: 25,
+    buffLabel: '+30% swing & +20% yield',
+    effects: [
+      { kind: 'swingSpeed', bonus: 0.3 },
+      { kind: 'manualYield', bonus: 0.2 },
+    ],
+    coins: 145,
+  },
+  {
+    id: 'sisig',
+    name: 'Sizzling Pork Sisig',
+    category: 'Skewers & Mains',
+    icon: 'dish_sisig',
+    cost: { rawPork: 2, egg: 1, butter: 1 },
+    minutes: 25,
+    buffLabel: '+35% crit yield & +20% speed',
+    effects: [
+      { kind: 'critYield', bonus: 0.35 },
+      { kind: 'moveSpeed', bonus: 0.2 },
+    ],
+    coins: 155,
+  },
+  {
+    id: 'beef_stew',
+    name: 'Hearty Beef Stew',
+    category: 'Soups & Stews',
+    icon: 'dish_beef_stew',
+    cost: { rawBeef: 2, potato: 2, carrot: 2 },
+    minutes: 25,
+    buffLabel: '+40% double-drop chance',
+    effects: [{ kind: 'doubleDrop', bonus: 0.4 }],
+    coins: 165,
+  },
+  {
+    id: 'bacon_eggs',
+    name: 'Bacon & Egg Platter',
+    category: 'Skewers & Mains',
+    icon: 'dish_bacon_eggs',
+    cost: { smokedBacon: 2, egg: 2, butter: 1 },
+    minutes: 25,
+    buffLabel: '+30% helper & station speed',
+    effects: [
+      { kind: 'helperSpeed', bonus: 0.3 },
+      { kind: 'craftSpeed', bonus: 0.3 },
+    ],
+    coins: 160,
   },
 ]

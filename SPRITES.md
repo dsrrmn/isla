@@ -104,3 +104,11 @@ Synced to local device clock (with a manual debug toggle in Settings):
 ## 8. Step N Sprout Frog & Crop Sign (16x16, Locked 20-Color Palette)
 - **Helper (`src/assets/sprites/helpers.ts`):** `sprout_frog_0`, `sprout_frog_1` (idle/hop frames with leaf sprout), `sprout_frog_water` (watering splash frame).
 - **Structure (`src/assets/sprites/farm.ts`):** `crop_sign` (wooden post + blank plaque; assigned crop's icon renders dynamically on top).
+
+## 9. Step O Butcher Bear, Smokehouse & Meat Dishes (Locked 20-Color Palette)
+- **Helper (`src/assets/sprites/helpers.ts`, 16x16):** `butcher_bear_0`, `butcher_bear_1`.
+- **Workstation (`src/assets/sprites/stepO.ts`, 32x16):** `smokehouse`, `smokehouse_0`, `smokehouse_1` (animated chimney smoke while active).
+- **Raw & Processed Icons (`src/assets/sprites/stepO.ts`, 16x16):** `icon_raw_beef`, `icon_raw_poultry`, `icon_raw_pork`, `icon_leather`, `icon_feathers`, `icon_beef_jerky`, `icon_smoked_bacon`, `icon_smoked_poultry`, `icon_cured_leather`.
+- **Dish Icons (`src/assets/sprites/stepO.ts`, 16x16):** `dish_adobo`, `dish_sisig`, `dish_beef_stew`, `dish_bacon_eggs`, `dish_fresh_coffee`.
+- **Chicken Dish Icons (`src/assets/sprites/food.ts`, 16x16):** `dish_chicken_pastil`, `dish_fried_chicken`, `dish_coconut_chicken`, `dish_cheesy_chicken`, `dish_truffle_roast`.
+- **Coffee Maker Drink Icons (`src/assets/sprites/food.ts`, 16x16):** `dish_americano`, `dish_caramel_macchiato`.
